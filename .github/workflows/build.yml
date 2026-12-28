@@ -9,6 +9,10 @@ on:
       only:
         description: 'windows, linux, apple, intel или all'
         default: all
+      # Когда машин Mac нет и повторить проверку негде: only = publish и номер запуска с готовыми файлами.
+      run:
+        description: 'для publish: номер запуска, из которого взять файлы'
+        default: ''
 
 permissions:
   contents: read
@@ -125,5 +129,35 @@ jobs:
         with:
           draft: true
           name: Диктовка ${{ github.ref_name }}
+          body_path: notes.md
+          files: files/Diktovka-*
+
+  publish-ready:
+    if: github.event_name == 'workflow_dispatch' && inputs.only == 'publish'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      RUN: ${{ inputs.run }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      # Файлы должны быть собраны из того же коммита, на который указывает метка версии.
+      - run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          echo "TAG=v$v" >> "$GITHUB_ENV"
+          test "$(gh run view "$RUN" --json headSha --jq .headSha)" = "$(git rev-parse "v$v^{commit}")"
+          git show "v$v:CHANGELOG.md" | awk -v v="[$v]" '/^## /{on=index($0,v)>0;next} on' > notes.md
+          test -s notes.md
+      - uses: actions/download-artifact@v8
+        with: { path: files, merge-multiple: true, run-id: '${{ inputs.run }}', github-token: '${{ github.token }}' }
+      - run: sha256sum files/Diktovka-*; test "$(ls files/Diktovka-"${TAG#v}"-* | wc -l)" = 4
+      - uses: softprops/action-gh-release@v3
+        with:
+          draft: true
+          tag_name: ${{ env.TAG }}
+          name: Диктовка ${{ env.TAG }}
           body_path: notes.md
           files: files/Diktovka-*
