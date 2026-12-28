@@ -1,0 +1,32 @@
+# История изменений
+
+Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версии — [SemVer](https://semver.org/lang/ru/).
+Раздел версии целиком становится описанием релиза.
+
+## [0.3.0] — 2026-12-28
+
+Первый открытый выпуск. Диктовка превращает речь в текст прямо на компьютере, без интернета.
+
+### Что умеет
+- Диктовка одной клавишей: Ctrl+~ начинает и заканчивает запись, готовый текст попадает в буфер обмена. Сочетание можно сменить.
+- Русский и английский, знаки препинания и заглавные буквы расставляются сами.
+- Текст виден рядом со значком записи, пока вы говорите.
+- Диктовка сразу с переводом: Ctrl+Shift+~. Перевод с русского на английский встроен, ещё 56 языков докачиваются в настройках и дальше работают без интернета.
+- Список последних текстов: от 10 до 100, с копированием и удалением.
+- Интерфейс на русском и английском.
+- Windows, Linux (X11 и Wayland), macOS 11+ — отдельно для Apple Silicon и Intel.
+
+### Важно знать
+- На настоящих компьютерах с Mac и Linux с живым микрофоном программа ещё не проверялась, только автоматически на записанной речи. Если что-то не работает, напишите в [Issues](https://github.com/vladimirdeynichenko/diktovka/issues).
+- Программа не подписана: Windows и macOS предупредят об этом при первом запуске. Что нажать, написано в [инструкции](https://github.com/vladimirdeynichenko/diktovka#установка).
+- На компьютерах с Intel и AMD для перевода нужен процессор с AVX2, это почти все модели новее 2015 года.
+
+### In English
+First public release. Diktovka turns speech into text on your own computer, no internet needed.
+- Ctrl+~ starts and stops dictation, and the text goes to the clipboard. The shortcut can be changed.
+- Russian and English speech, with punctuation and capital letters.
+- Ctrl+Shift+~ dictates with translation. Russian to English is built in, 56 more languages can be downloaded in the settings.
+- Windows, Linux (X11 and Wayland) and macOS 11+ (separate builds for Apple Silicon and Intel).
+- Not yet tested on real Mac and Linux computers with a live microphone, only automatically on recorded speech. Please report problems in [Issues](https://github.com/vladimirdeynichenko/diktovka/issues).
+- The app is not signed, so Windows and macOS warn you at the first launch. See the [instructions](https://github.com/vladimirdeynichenko/diktovka/blob/main/README.en.md#installation).
+- On Intel and AMD computers, translation needs a processor with AVX2.

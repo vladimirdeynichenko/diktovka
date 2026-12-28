@@ -58,16 +58,27 @@
 
 ## Установка
 
-Готовые сборки для macOS и Linux лежат в разделе [Actions](../../actions/workflows/build.yml): откройте
-последний успешный запуск **Build** и скачайте нужный архив внизу страницы. Для Windows программа пока [собирается из исходников](#сборка-из-исходников).
+Скачайте файл для своей системы со страницы [последнего выпуска](../../releases/latest).
 
-| Система | Архив | Что внутри |
-|---|---|---|
-| macOS 11+, Apple Silicon (M1 и новее) | `apple-silicon` | `Diktovka-0.3.0-macos-apple-silicon.dmg` |
-| macOS 11+, Intel | `intel` | `Diktovka-0.3.0-macos-intel.dmg` |
-| Linux x86-64 (X11 и Wayland) | `linux` | `Diktovka-0.3.0-linux-x86_64.tar.gz` |
+| Система | Файл |
+|---|---|
+| Windows 10 и 11 | `Diktovka-…-windows-x86_64.zip` |
+| macOS 11+, Apple Silicon (M1 и новее) | `Diktovka-…-macos-apple-silicon.dmg` |
+| macOS 11+, Intel | `Diktovka-…-macos-intel.dmg` |
+| Linux x86-64 (X11 и Wayland) | `Diktovka-…-linux-x86_64.tar.gz` |
 
-Чтобы узнать процессор Mac, откройте меню Apple → «Об этом Mac».
+Чтобы узнать процессор Mac, откройте меню Apple → «Об этом Mac». На компьютерах с Intel и AMD для перевода
+нужен процессор с AVX2, это почти все модели новее 2015 года.
+
+<details>
+<summary><b>Windows</b></summary>
+
+1. Распакуйте архив целиком и запустите `install.cmd`. Права администратора не нужны.
+2. Если Windows покажет «Система Windows защитила ваш компьютер», нажмите «Подробнее» → «Выполнить в любом случае»:
+   программа не подписана.
+
+Удаление — «Параметры → Приложения → Установленные приложения → Диктовка».
+</details>
 
 <details>
 <summary><b>macOS</b></summary>
@@ -140,12 +151,16 @@ cargo build --release
 | macOS | `bash scripts/macos/bundle.sh apple` или `intel` | `dist/*.dmg` |
 | Linux | `bash scripts/linux/package.sh` | `dist/*.tar.gz` |
 
+Архив для Windows собирает `scripts\windows\package.ps1`. Для готовых сборок нужен и Python 3: он составляет список лицензий.
+
 ## На чём построено
 
 - Распознавание речи — [tinyasr](https://github.com/dkaraush/tinyasr), GPL-3.0.
 - Перевод — [fxtranslate](https://crates.io/crates/fxtranslate), MPL-2.0, и модели Mozilla из переводчика Firefox ([копия для загрузки](https://github.com/vladimirdeynichenko/diktovka-models)).
 - Определение пауз — [Silero VAD](https://github.com/snakers4/silero-vad), MIT.
 - Интерфейс — [egui](https://github.com/emilk/egui).
+
+Лицензии всех библиотек и моделей лежат в каждой сборке, в файле `THIRD-PARTY-LICENSES.txt`.
 
 ## Лицензия
 

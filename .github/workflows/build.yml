@@ -1,19 +1,43 @@
 name: Build
 
-# Сборка для Linux и macOS. Запуск вручную: минуты облачных Mac в закрытом репозитории ограничены.
+# Вручную — только сборка и проверка. По тегу v* — ещё и черновик релиза с описанием из CHANGELOG.md.
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
     inputs:
       only:
-        description: 'linux, apple, intel или all'
+        description: 'windows, linux, apple, intel или all'
         default: all
 
 permissions:
   contents: read
 
 jobs:
+  windows:
+    if: github.event_name == 'push' || contains(fromJSON('["all","windows"]'), inputs.only)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      # Программа собирается MinGW, без библиотек Visual C++.
+      CARGO_BUILD_TARGET: x86_64-pc-windows-gnu
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-pc-windows-gnu }
+      - uses: Swatinem/rust-cache@v2
+      - run: bash scripts/models.sh
+        shell: bash
+      - run: ./scripts/windows/package.ps1
+        shell: powershell
+      - run: cargo test --release
+      - run: DIKTOVKA_CONFIG_DIR=$RUNNER_TEMP/languages cargo test --release -- --ignored
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        with: { name: windows, path: dist/*.zip, compression-level: 0 }
+
   linux:
-    if: contains(fromJSON('["all","linux"]'), inputs.only)
+    if: github.event_name == 'push' || contains(fromJSON('["all","linux"]'), inputs.only)
     # 22.04 — чтобы программа запускалась и на дистрибутивах постарше.
     runs-on: ubuntu-22.04
     timeout-minutes: 30
@@ -30,11 +54,11 @@ jobs:
         with: { name: linux, path: dist/*.tar.gz, compression-level: 0 }
 
   macos:
-    if: contains(fromJSON('["all","apple","intel"]'), inputs.only)
+    if: github.event_name == 'push' || contains(fromJSON('["all","apple","intel"]'), inputs.only)
     strategy:
       fail-fast: false
       matrix:
-        kind: ${{ fromJSON(inputs.only == 'all' && '["apple","intel"]' || format('["{0}"]', inputs.only)) }}
+        kind: ${{ fromJSON((github.event_name == 'push' || inputs.only == 'all') && '["apple","intel"]' || format('["{0}"]', inputs.only)) }}
     runs-on: ${{ matrix.kind == 'intel' && 'macos-15-intel' || 'macos-latest' }}
     timeout-minutes: 30
     env:
@@ -55,3 +79,25 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: 'frames-${{ matrix.kind }}', path: frames, if-no-files-found: ignore }
+
+  publish:
+    needs: [windows, linux, macos]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          grep -q "^version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+          awk -v v="[${GITHUB_REF_NAME#v}]" '/^## /{on=index($0,v)>0;next} on' CHANGELOG.md > notes.md
+          test -s notes.md
+      - uses: actions/download-artifact@v8
+        with: { path: files, merge-multiple: true }
+      - run: ls -l files; test "$(ls files/Diktovka-* | wc -l)" = 4
+      - uses: softprops/action-gh-release@v3
+        with:
+          draft: true
+          name: Диктовка ${{ github.ref_name }}
+          body_path: notes.md
+          files: files/Diktovka-*

@@ -21,6 +21,7 @@ rm -rf "$app" && mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/ru.lpro
 bin=target/$target/release/diktovka
 cp "$bin" "$app/Contents/MacOS/diktovka"
 cp -R models LICENSE "$app/Contents/Resources/"
+python3 scripts/licenses.py "$target" "$app/Contents/Resources/THIRD-PARTY-LICENSES.txt"
 cp scripts/macos/ru.strings "$app/Contents/Resources/ru.lproj/InfoPlist.strings"
 sed "s/@VERSION@/$version/g" scripts/macos/Info.plist > "$app/Contents/Info.plist"
 

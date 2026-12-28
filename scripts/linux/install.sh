@@ -15,7 +15,7 @@ mkdir -p "$dest" "$HOME/.local/bin" "$apps" "$icons"
 # Работающий файл перезаписать нельзя — подменяем его целиком.
 cp "$here/diktovka" "$dest/diktovka.new" && chmod 755 "$dest/diktovka.new" && mv -f "$dest/diktovka.new" "$dest/diktovka"
 cp -R "$here/models" "$dest/"
-cp "$here/LICENSE" "$here/uninstall.sh" "$dest/"
+cp "$here/LICENSE" "$here/THIRD-PARTY-LICENSES.txt" "$here/uninstall.sh" "$dest/"
 chmod 755 "$dest/uninstall.sh"
 ln -sf "$dest/diktovka" "$HOME/.local/bin/diktovka"
 cp "$here/diktovka.png" "$icons/diktovka.png"

@@ -58,16 +58,26 @@ Russian reaches other languages through English, so translation into English is 
 
 ## Installation
 
-Builds for macOS and Linux are in [Actions](../../actions/workflows/build.yml): open the latest successful **Build** run
-and download the archive you need at the bottom of the page. On Windows, for now, [build from source](#building-from-source).
+Download the file for your system from the [latest release](../../releases/latest).
 
-| System | Archive | Contains |
-|---|---|---|
-| macOS 11+, Apple Silicon (M1 and later) | `apple-silicon` | `Diktovka-0.3.0-macos-apple-silicon.dmg` |
-| macOS 11+, Intel | `intel` | `Diktovka-0.3.0-macos-intel.dmg` |
-| Linux x86-64 (X11 and Wayland) | `linux` | `Diktovka-0.3.0-linux-x86_64.tar.gz` |
+| System | File |
+|---|---|
+| Windows 10 and 11 | `Diktovka-…-windows-x86_64.zip` |
+| macOS 11+, Apple Silicon (M1 and later) | `Diktovka-…-macos-apple-silicon.dmg` |
+| macOS 11+, Intel | `Diktovka-…-macos-intel.dmg` |
+| Linux x86-64 (X11 and Wayland) | `Diktovka-…-linux-x86_64.tar.gz` |
 
-To see which processor your Mac has, open the Apple menu → About This Mac.
+To see which processor your Mac has, open the Apple menu → About This Mac. On Intel and AMD computers,
+translation needs a processor with AVX2, which almost every model since 2015 has.
+
+<details>
+<summary><b>Windows</b></summary>
+
+1. Extract the whole archive and run `install.cmd`. No administrator rights needed.
+2. If Windows shows "Windows protected your PC", click More info → Run anyway: the app is not signed.
+
+To uninstall, open Settings → Apps → Installed apps → Diktovka.
+</details>
 
 <details>
 <summary><b>macOS</b></summary>
@@ -140,12 +150,16 @@ cargo build --release
 | macOS | `bash scripts/macos/bundle.sh apple` or `intel` | `dist/*.dmg` |
 | Linux | `bash scripts/linux/package.sh` | `dist/*.tar.gz` |
 
+The Windows archive is built by `scripts\windows\package.ps1`. Packaging also needs Python 3, which compiles the list of licenses.
+
 ## Built with
 
 - Speech recognition: [tinyasr](https://github.com/dkaraush/tinyasr), GPL-3.0.
 - Translation: [fxtranslate](https://crates.io/crates/fxtranslate), MPL-2.0, and Mozilla's models from Firefox Translations ([download mirror](https://github.com/vladimirdeynichenko/diktovka-models)).
 - Pause detection: [Silero VAD](https://github.com/snakers4/silero-vad), MIT.
 - Interface: [egui](https://github.com/emilk/egui).
+
+The licenses of all libraries and models are in every build, in `THIRD-PARTY-LICENSES.txt`.
 
 ## License
 
