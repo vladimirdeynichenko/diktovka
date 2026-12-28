@@ -31,6 +31,9 @@ jobs:
         shell: bash
       - run: ./scripts/windows/package.ps1
         shell: powershell
+      # Библиотеки MinGW есть на сервере сборки, но не у пользователей.
+      - run: objdump -p target/$CARGO_BUILD_TARGET/release/diktovka.exe | grep 'DLL Name' | sort -u | tee dll.txt; test -s dll.txt; ! grep -iE 'libstdc|libgcc|winpthread' dll.txt
+        shell: bash
       - run: cargo test --release
       - run: DIKTOVKA_CONFIG_DIR=$RUNNER_TEMP/languages cargo test --release -- --ignored
         shell: bash
