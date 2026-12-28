@@ -143,7 +143,7 @@ cargo build --release
 ## Built with
 
 - Speech recognition: [tinyasr](https://github.com/dkaraush/tinyasr), GPL-3.0.
-- Translation: [fxtranslate](https://crates.io/crates/fxtranslate), MPL-2.0, and Mozilla's models from Firefox Translations.
+- Translation: [fxtranslate](https://crates.io/crates/fxtranslate), MPL-2.0, and Mozilla's models from Firefox Translations ([download mirror](https://github.com/vladimirdeynichenko/diktovka-models)).
 - Pause detection: [Silero VAD](https://github.com/snakers4/silero-vad), MIT.
 - Interface: [egui](https://github.com/emilk/egui).
 

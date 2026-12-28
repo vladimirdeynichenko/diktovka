@@ -198,7 +198,7 @@ fn fetch(job: &Job) -> Result<(), String> {
     }
     r.map(|_| ()).map_err(|e| {
         eprintln!("{e}");
-        let why = if e.starts_with("no ") { t!("этого языка больше нет на сервере Mozilla", "Mozilla no longer offers this language") } else { t!("проверьте интернет и место на диске", "check your internet connection and disk space") };
+        let why = if e.starts_with("no ") { t!("этого языка нет в списке для загрузки", "this language is not available for download") } else { t!("проверьте интернет и место на диске", "check your internet connection and disk space") };
         tf!("{}: не удалось скачать, {why}", "{}: download failed, {why}", name(&job.code))
     })
 }
@@ -252,7 +252,7 @@ mod tests {
         std::fs::write(&f, &data[..data.len() / 3]).unwrap();
         println!("{:?}", translate("Привет", "ru", "ro").unwrap_err());
 
-        assert!(wait(&download("xx", || ()), 2.0).unwrap_err().contains("больше нет"));
+        assert!(wait(&download("xx", || ()), 2.0).unwrap_err().contains("нет в списке"));
         remove("ro").unwrap();
         assert_eq!(installed(), ["en"]);
     }

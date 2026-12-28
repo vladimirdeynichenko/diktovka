@@ -8,11 +8,9 @@
 
 use tinyjson::JsonValue;
 
-pub const PROD_ENDPOINT: &str = "https://firefox.settings.services.mozilla.com";
-/// Production collection. NOTE: the `-v2` collection, not the legacy
-/// `translations-models` — matches `download_model.py`.
-pub const COLLECTION: &str = "translations-models-v2";
-pub const CDN_ROOT: &str = "https://firefox-settings-attachments.cdn.mozilla.net";
+/// Diktovka: an unmodified copy of Mozilla's models in a GitHub release, not Firefox's own servers.
+/// `records.json` there keeps the Remote Settings format; locations are file names in the release.
+pub const CDN_ROOT: &str = "https://github.com/vladimirdeynichenko/diktovka-models/releases/download/v1";
 
 /// Environment override for the records endpoint. When set, [`records_url`]
 /// returns its value verbatim instead of the live production URL — the seam the
@@ -30,7 +28,7 @@ pub fn records_url() -> String {
             return url;
         }
     }
-    format!("{PROD_ENDPOINT}/v1/buckets/main/collections/{COLLECTION}/records")
+    format!("{CDN_ROOT}/records.json")
 }
 
 /// One Remote Settings model-file record (the fields the CLI needs).

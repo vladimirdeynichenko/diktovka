@@ -143,7 +143,7 @@ cargo build --release
 ## На чём построено
 
 - Распознавание речи — [tinyasr](https://github.com/dkaraush/tinyasr), GPL-3.0.
-- Перевод — [fxtranslate](https://crates.io/crates/fxtranslate), MPL-2.0, и модели Mozilla из переводчика Firefox.
+- Перевод — [fxtranslate](https://crates.io/crates/fxtranslate), MPL-2.0, и модели Mozilla из переводчика Firefox ([копия для загрузки](https://github.com/vladimirdeynichenko/diktovka-models)).
 - Определение пауз — [Silero VAD](https://github.com/snakers4/silero-vad), MIT.
 - Интерфейс — [egui](https://github.com/emilk/egui).
 
