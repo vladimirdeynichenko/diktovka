@@ -11,10 +11,14 @@
 
 Обе возможности выключены, пока вы не включите их в настройках.
 
+### Исправлено
+- Linux: установщик проверяет системные библиотеки и подсказывает, что доставить. Раньше без `libxkbcommon-x11` значок записи не появлялся, и программа ничего не сообщала.
+
 ### In English
 - The text can be pasted right at the cursor, with a copy kept in the clipboard. Not available on Wayland; macOS asks for the Accessibility permission.
 - Record while the key is held: release it to get the text. A short press works as before.
 - Both are off by default and can be turned on in Settings.
+- Linux: the installer checks for the system libraries the app needs and tells you what to install.
 
 ## [0.3.0] — 2026-12-28
 

@@ -27,6 +27,20 @@ for k in kbuildsycoca6 kbuildsycoca5; do
     command -v "$k" >/dev/null && { "$k" >/dev/null 2>&1 || true; break; }
 done
 
+# Эти библиотеки загружаются при запуске; без них не откроется ни одно окно.
+libs=$(PATH="$PATH:/sbin:/usr/sbin" ldconfig -p 2>/dev/null || true)
+if [ -n "$libs" ]; then
+    miss=
+    for l in libxkbcommon.so.0 libxkbcommon-x11.so.0 libX11-xcb.so.1 libXcursor.so.1 libXi.so.6 libEGL.so.1; do
+        case "$libs" in *"$l"*) ;; *) miss="$miss $l" ;; esac
+    done
+    if [ -n "$miss" ]; then
+        say "Не хватает системных библиотек:$miss" "Missing system libraries:$miss"
+        say "Без них окно может не открыться. В Debian и Ubuntu их ставит команда:" "The window may not open without them. On Debian and Ubuntu, install them with:"
+        echo "  sudo apt install libxkbcommon0 libxkbcommon-x11-0 libx11-xcb1 libxcursor1 libxi6 libegl1"
+    fi
+fi
+
 say "Установлено. Откройте «Диктовка» в меню программ." "Installed. Open Diktovka from the applications menu."
 if [ "${XDG_SESSION_TYPE:-}" = wayland ]; then
     say "Система спросит разрешение на горячие клавиши. Если не спросила, назначьте в параметрах клавиатуры команду:" \
