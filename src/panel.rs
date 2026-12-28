@@ -395,7 +395,9 @@ impl Panel {
         p.add(egui::epaint::Shadow { offset: vec2(0.0, 3.0), blur: 14.0, spread: 0.0, color: Color32::from_black_alpha(110) }.as_shape(rect, 18.0));
         p.rect(rect, 18.0, pal.panel, Stroke::new(1.0_f32, Color32::from_white_alpha(40)));
         let inner = rect.shrink2(vec2(14.0, 10.0));
-        p.with_clip_rect(inner).galley(Align2::LEFT_BOTTOM.anchor_size(inner.left_bottom(), g.size()).min, g, pal.text);
+        // Снизу запас: хвостики букв «у» и «р» выходят за строку.
+        let clip = Rect::from_min_max(inner.min, inner.max + vec2(0.0, 6.0));
+        p.with_clip_rect(clip).galley(Align2::LEFT_BOTTOM.anchor_size(inner.left_bottom(), g.size()).min, g, pal.text);
     }
 }
 
