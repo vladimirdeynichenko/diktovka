@@ -63,6 +63,8 @@ pub fn run(open_settings: bool) -> Result<(), String> {
             let scripts = scripts(&entries);
             theme::setup_fonts(&cc.egui_ctx, scripts);
             theme::install(&cc.egui_ctx);
+            // Заголовок окна тёмный и при светлой теме системы.
+            cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::SetTheme(egui::SystemTheme::Dark));
             let (ctx, inb) = (cc.egui_ctx.clone(), inbox.clone());
             std::thread::spawn(move || {
                 loop {
