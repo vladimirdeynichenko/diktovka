@@ -39,6 +39,11 @@ cp -R "$app" "$stage/"
 ln -s /Applications "$stage/Applications"
 dmg=dist/Diktovka-$version-macos-$suffix.dmg
 rm -f "$dmg"
-hdiutil create -volname "Diktovka $version" -srcfolder "$stage" -ov -format UDZO "$dmg" >/dev/null
+# На облачных Mac hdiutil иногда отвечает «Resource busy» — пробуем несколько раз.
+for try in 1 2 3 4 5; do
+    hdiutil create -volname "Diktovka $version" -srcfolder "$stage" -ov -format UDZO "$dmg" >/dev/null && break
+    [ "$try" -lt 5 ] || exit 1
+    sleep $((try * 5))
+done
 rm -rf "$stage"
 echo "$dmg"
