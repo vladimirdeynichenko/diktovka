@@ -26,7 +26,7 @@ ok "перевод в буфере" 'pbpaste | grep -qi "good"'
 echo "— новая клавиша"; { grep -v '^hotkey=' "$P/settings.ini"; echo "hotkey=Alt+F9"; } > "$P/s" && mv "$P/s" "$P/settings.ini"
 python3 -c "import socket,os,tempfile; socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM).sendto(b'1',os.path.join(tempfile.gettempdir(),'diktovka-test/Reload'))"; sleep 2
 key 101 "option down"; sleep 3; ok "Option+F9 начинает запись" '[ "$(rec)" = 1 ]'; key 101 "option down"; sleep 4
-echo "— удержание и вставка"; printf 'hold=1\npaste=1\n' >> "$P/settings.ini"
+echo "— удержание и вставка"; echo hold=1 >> "$P/settings.ini"
 osa -e 'tell application "TextEdit" to activate'; sleep 2
 python3 "$ROOT/test/hold.py" 101 6 & H=$!; sleep 5; ok "запись идёт, пока держат" '[ "$(rec)" = 1 ]'; wait $H; sleep 4
 ok "отпустили — запись закончилась" '[ "$(rec)" = 0 ]'

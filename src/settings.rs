@@ -110,7 +110,7 @@ pub const LIMITS: [usize; 4] = [10, 20, 50, 100];
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { hotkey: Hotkey::parse("Ctrl+~").unwrap(), hotkey_tr: Hotkey::parse("Ctrl+Shift+~").unwrap(), target: "en".into(), ui: String::new(), mic: String::new(), lang: crate::i18n::resolve("").into(), limit: 20, copy: true, paste: false, hold: false, live: false }
+        Settings { hotkey: Hotkey::parse("Ctrl+~").unwrap(), hotkey_tr: Hotkey::parse("Ctrl+Shift+~").unwrap(), target: "en".into(), ui: String::new(), mic: String::new(), lang: crate::i18n::resolve("").into(), limit: 20, copy: true, paste: true, hold: false, live: false }
     }
 }
 
@@ -124,6 +124,9 @@ impl Settings {
         let m: HashMap<&str, &str> = text.lines().filter_map(|l| l.split_once('=')).map(|(k, v)| (k.trim(), v.trim())).collect();
         let d = Settings::default();
         let get = |k: &str| m.get(k).copied();
+        let copy = get("copy").map_or(d.copy, |v| v == "1");
+        // Кто выключил копирование ещё до появления вставки, тому буфер не трогаем.
+        let paste = get("paste").map_or(d.paste && copy, |v| v == "1");
         Settings {
             hotkey: get("hotkey").and_then(Hotkey::parse).filter(|h| h.problem().is_none()).unwrap_or(d.hotkey),
             hotkey_tr: get("hotkey_translate").and_then(Hotkey::parse).filter(|h| h.problem().is_none()).unwrap_or(d.hotkey_tr),
@@ -132,8 +135,8 @@ impl Settings {
             mic: get("mic").unwrap_or_default().into(),
             lang: get("lang").filter(|v| LANGS.iter().any(|l| l.0 == *v)).unwrap_or(&d.lang).into(),
             limit: get("limit").and_then(|v| v.parse().ok()).filter(|n| LIMITS.contains(n)).unwrap_or(d.limit),
-            copy: get("copy").map_or(d.copy, |v| v == "1") || get("paste") == Some("1"),
-            paste: get("paste") == Some("1"),
+            copy: copy || paste,
+            paste,
             hold: get("hold") == Some("1"),
             live: get("live").map_or(d.live, |v| v == "1"),
         }
@@ -180,6 +183,10 @@ mod tests {
         assert_eq!(Settings::from_text(&s.to_text()), s);
         let p = Settings::from_text("copy=0\npaste=1");
         assert!(p.paste && p.copy, "вставка идёт через буфер обмена");
+        assert!(Settings::from_text("copy=1").paste, "после обновления вставка включена");
+        let p = Settings::from_text("copy=0");
+        assert!(!p.paste && !p.copy, "копирование выключено — буфер не трогаем");
+        assert!(!Settings::from_text("copy=1\npaste=0").paste);
         assert_eq!(Settings::from_text("hotkey=Shift+C\nlimit=7\nlang=xx\nмусор"), Settings::default());
     }
 }

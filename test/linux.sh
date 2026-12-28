@@ -16,7 +16,7 @@ echo "— удержание клавиши даёт одно нажатие"; x
 echo "— новая клавиша после смены настроек"; sed -i '/hotkey=/d' $O/profile/settings.ini; echo hotkey=Alt+F9 >> $O/profile/settings.ini
 python3 -c "import socket,os; socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM).sendto(b'1',os.environ['O']+'/diktovka-test/Reload')"
 sleep 2; xdotool key ctrl+grave; sleep 1; ok "старая не работает" '[ "$(rec)" = 0 ]'; xdotool key alt+F9; sleep 2; ok "новая работает" '[ "$(rec)" = 1 ]'; xdotool key alt+F9; sleep 4
-echo "— удержание и вставка"; printf 'hold=1\npaste=1\n' >> $O/profile/settings.ini; python3 $ROOT/test/field.py $O/field.txt & E=$!; sleep 2
+echo "— удержание и вставка"; echo hold=1 >> $O/profile/settings.ini; python3 $ROOT/test/field.py $O/field.txt & E=$!; sleep 2
 xdotool keydown alt keydown F9; sleep 6; ok "запись идёт, пока держат" '[ "$(rec)" = 1 ]'; xdotool keyup F9 keyup alt; sleep 4
 ok "отпустили — запись закончилась" '[ "$(rec)" = 0 ]'; echo "поле: $(cat $O/field.txt)"; ok "текст вставился" 'grep -q "Добрый день" $O/field.txt'
 xdotool key alt+F9; sleep 3; ok "короткое нажатие не заканчивает запись" '[ "$(rec)" = 1 ]'; xdotool key alt+F9; sleep 4

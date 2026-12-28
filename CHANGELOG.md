@@ -3,21 +3,21 @@
 Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версии — [SemVer](https://semver.org/lang/ru/).
 Раздел версии целиком становится описанием релиза.
 
-## [Не выпущено]
+## [0.4.0] — 2026-12-28
 
 ### Новое
-- Готовый текст может сразу вставляться туда, где стоит курсор. Копия остаётся в буфере обмена. В Wayland недоступно, macOS попросит разрешение «Универсальный доступ».
-- Запись, пока клавиша нажата: отпустили — текст готов. Короткое нажатие работает как раньше.
+- Готовый текст сразу вставляется туда, где стоит курсор. Копия остаётся в буфере обмена. Выключить вставку можно в настройках. В Wayland она недоступна, а macOS попросит разрешение «Универсальный доступ».
+- Запись, пока клавиша нажата: отпустили — текст готов. Включается в настройках, короткое нажатие работает как раньше.
 
-Обе возможности выключены, пока вы не включите их в настройках.
+После обновления вставка включится сама, если вы не выключали копирование в буфер обмена.
 
 ### Исправлено
 - Linux: установщик проверяет системные библиотеки и подсказывает, что доставить. Раньше без `libxkbcommon-x11` значок записи не появлялся, и программа ничего не сообщала.
 
 ### In English
-- The text can be pasted right at the cursor, with a copy kept in the clipboard. Not available on Wayland; macOS asks for the Accessibility permission.
-- Record while the key is held: release it to get the text. A short press works as before.
-- Both are off by default and can be turned on in Settings.
+- The text is pasted right at the cursor, with a copy kept in the clipboard. You can turn this off in Settings. Not available on Wayland; macOS asks for the Accessibility permission.
+- Record while the key is held: release it to get the text. Turn this on in Settings; a short press works as before.
+- After an update, pasting turns on by itself unless you had turned off copying to the clipboard.
 - Linux: the installer checks for the system libraries the app needs and tells you what to install.
 
 ## [0.3.0] — 2026-12-28

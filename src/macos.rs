@@ -142,6 +142,12 @@ pub fn paste() -> Result<(), String> {
     // Shift, Control, Option и Command.
     const MODS: u64 = 0b1111 << 17;
     if let Some(p) = paste_problem() {
+        // Вставка включена с самого начала, поэтому системный запрос показываем сами, один раз.
+        if let Ok(asked) = crate::settings::config_dir().map(|d| d.join("paste-asked")) {
+            if !asked.exists() && std::fs::write(&asked, "").is_ok() {
+                ask_paste();
+            }
+        }
         return Err(tf!("Текст скопирован. {p}", "The text is copied. {p}"));
     }
     if !crate::proc::keys_free(|| unsafe { CGEventSourceFlagsState(0) } & MODS != 0) {

@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.3.0-14b8a6" alt="Version 0.3.0">
+  <img src="https://img.shields.io/badge/version-0.4.0-14b8a6" alt="Version 0.4.0">
   <img src="https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-555?logo=rust&logoColor=white" alt="Windows · macOS · Linux">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-2ea44f" alt="License GPL-3.0"></a>
 </p>
@@ -13,7 +13,7 @@
 </p>
 
 **Diktovka** turns speech into text. Press **Ctrl+~**, say what you need, press it again, and the text
-is in your clipboard, ready to paste into an email, a chat or a document.
+appears at the cursor in your email, chat or document. A copy stays in the clipboard.
 
 Speech is recognized on your own computer: neither the sound nor the text is sent anywhere, and no internet
 connection is needed. The app is written in Rust, understands Russian and English, and can translate what you say right away.
@@ -30,12 +30,12 @@ connection is needed. The app is written in Rust, understands Russian and Englis
   You can change the shortcut.
 - **Text as you speak.** See what the app has heard next to the icon. It corrects words while you talk and goes over
   the whole recording once more at the end, so the final text is more accurate. Turn this on in Settings.
-- **Text right at the cursor.** Diktovka can paste it where you are typing and keep a copy in the clipboard.
-  Turn this on in Settings.
+- **Text right at the cursor.** Diktovka pastes it where you are typing and keeps a copy in the clipboard.
+  You can turn this off in Settings.
 - **Record while the key is held.** Works like a walkie-talkie: hold to speak, release to get the text. Turn this on in Settings.
 - **A live recording icon.** The circle fills with red as your voice gets louder, so you can tell that the microphone hears you.
 - **Punctuation and capital letters** are added for you.
-- **Offline translation.** Ctrl+Shift+~ works the same way, but puts the translation in the clipboard.
+- **Offline translation.** Ctrl+Shift+~ works the same way, but pastes the translation.
 - **Recent texts** are kept in a list: from 10 to 100, each can be copied or deleted.
 - **Interface in English and Russian**, switched in Settings.
 - **Stays out of the way.** Only a tray icon runs in the background: about 11 MB of memory on Windows and Linux, about 65 MB on macOS.
@@ -88,7 +88,7 @@ To uninstall, open Settings → Apps → Installed apps → Diktovka.
 1. Open the `.dmg` and drag Diktovka to Applications.
 2. The build is not notarized by Apple, so macOS will block the first launch. Open
    System Settings → Privacy & Security and click Open Anyway.
-3. Allow access to the microphone when you dictate for the first time.
+3. When you dictate for the first time, allow access to the microphone, and to Accessibility so that the text can be pasted for you.
 </details>
 
 <details>
