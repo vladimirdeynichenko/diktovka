@@ -29,29 +29,26 @@ jobs:
         with: { name: linux, path: dist/*.tar.gz, compression-level: 0 }
 
   macos:
+    if: contains(fromJSON('["all","apple","intel"]'), inputs.only)
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { kind: apple, os: macos-latest, dir: apple-silicon }
-          - { kind: intel, os: macos-15-intel, dir: intel }
-    runs-on: ${{ matrix.os }}
-    if: contains(fromJSON('["all","apple","intel"]'), inputs.only)
+        kind: ${{ fromJSON(inputs.only == 'all' && '["apple","intel"]' || format('["{0}"]', inputs.only)) }}
+    runs-on: ${{ matrix.kind == 'intel' && 'macos-15-intel' || 'macos-latest' }}
     timeout-minutes: 30
+    env:
+      DIR: ${{ matrix.kind == 'intel' && 'intel' || 'apple-silicon' }}
     steps:
-      - if: inputs.only == 'all' || inputs.only == matrix.kind
-        uses: actions/checkout@v7
-      - if: inputs.only == 'all' || inputs.only == matrix.kind
-        uses: dtolnay/rust-toolchain@stable
-      - if: inputs.only == 'all' || inputs.only == matrix.kind
-        uses: Swatinem/rust-cache@v2
-      - if: inputs.only == 'all' || inputs.only == matrix.kind
-        run: bash scripts/macos/bundle.sh ${{ matrix.kind }}
-      - if: inputs.only == 'all' || inputs.only == matrix.kind
-        uses: actions/upload-artifact@v7
-        with: { name: '${{ matrix.dir }}', path: dist/*.dmg, compression-level: 0 }
-      - if: inputs.only == 'all' || inputs.only == matrix.kind
-        run: bash test/macos.sh dist/${{ matrix.dir }}/Diktovka.app frames
-      - if: always() && (inputs.only == 'all' || inputs.only == matrix.kind)
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: bash scripts/macos/bundle.sh ${{ matrix.kind }}
+      - uses: actions/upload-artifact@v7
+        with: { name: '${{ env.DIR }}', path: dist/*.dmg, compression-level: 0 }
+      - run: bash test/macos.sh "dist/$DIR/Diktovka.app" frames
+        timeout-minutes: 6
+      - if: always()
+        run: MACOSX_DEPLOYMENT_TARGET=11.0 cargo test --release --target ${{ matrix.kind == 'intel' && 'x86_64' || 'aarch64' }}-apple-darwin
+      - if: always()
         uses: actions/upload-artifact@v7
         with: { name: 'frames-${{ matrix.kind }}', path: frames, if-no-files-found: ignore }

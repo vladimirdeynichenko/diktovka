@@ -4,19 +4,20 @@ app=$(cd "$1" && pwd); X=$app/Contents/MacOS/diktovka; ROOT=$(cd "$(dirname "$0"
 export DIKTOVKA_CONFIG_DIR=$F/profile DIKTOVKA_WAV=$ROOT/test/simple.wav; P=$DIKTOVKA_CONFIG_DIR; mkdir -p "$P"; bad=0
 ok() { if eval "$2"; then echo "✓ $1"; else echo "✗ $1"; bad=1; fi; }
 rec() { pgrep -fl -- 'diktovka --record' | wc -l | tr -d ' '; }
+# Без разрешения macOS osascript ждёт ответа на запрос минутами, поэтому предел — 15 секунд.
+osa() { perl -e 'alarm 15; exec @ARGV' osascript "$@" || echo "  osascript: код $?"; }
 # Нажатие вместе с модификаторами; на облачном Mac управление клавиатурой разрешено.
-key() { osascript -e "tell application \"System Events\" to key code $1 using {$2}"; }
+key() { osa -e "tell application \"System Events\" to key code $1 using {$2}"; }
 ini() { printf "lang=ru\ntranslate_to=en\nui=$1\n" > "$P/settings.ini"; }
 
 ini ru; echo "— распознавание"; time "$X" --file "$ROOT/test/simple.wav"
 "$X" --tray & T=$!; sleep 3
 ok "фоновый режим работает" "kill -0 $T"
-echo "— горячие клавиши"; osascript -e 'tell application "TextEdit" to activate' -e 'tell application "TextEdit" to make new document'; sleep 3
+echo "— горячие клавиши"; echo > "$F/note.txt"; open -a TextEdit "$F/note.txt"; sleep 4
 key 50 "control down, shift down"; sleep 5
 ok "Ctrl+Shift+~ начинает запись" '[ "$(rec)" = 1 ]'
-echo "  впереди: $(osascript -e 'tell application "System Events" to name of first process whose frontmost is true')"
-osascript -e 'tell application "System Events" to get {name, position, size} of windows of (processes whose name contains "diktovka")'
-osascript -e 'tell application "Finder" to get bounds of window of desktop'
+echo "  впереди: $(osa -e 'tell application "System Events" to name of first process whose frontmost is true')"
+osa -e 'tell application "System Events" to get {name, position, size} of windows of (processes whose name contains "diktovka")'
 screencapture -x "$F/screen-record.png"; sleep 2
 key 50 "control down"; sleep 5
 ok "Ctrl+~ заканчивает запись" '[ "$(rec)" = 0 ]'
@@ -39,5 +40,5 @@ ok "после открытия работают окно и фоновый ре
 pkill -f "MacOS/diktovka\$"; sleep 2; ok "после закрытия окна фоновый режим остался" "[ \$(pgrep -f MacOS/diktovka | wc -l) = 1 ]"
 open "$app"; sleep 5; ps -ax -o command | grep "[M]acOS/diktovka"
 ok "повторное открытие показывает окно" "[ \$(pgrep -f MacOS/diktovka | wc -l) -ge 2 ]"
-"$X" --quit; pkill -f MacOS/diktovka; rm -rf "$F/profile"
+"$X" --quit; pkill -f MacOS/diktovka; rm -rf "$F/profile" "$F/note.txt"
 exit $bad
