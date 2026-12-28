@@ -14,7 +14,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
 use winit::window::WindowId;
 
-use crate::proc::{PICKING, QUIT, RELOAD, spawn, talk};
+use crate::proc::{PICKING, QUIT, RELOAD, press, release, spawn, talk};
 use crate::settings::{Hotkey, Settings};
 use crate::{sys, translate};
 
@@ -28,6 +28,7 @@ pub fn reload() {
 
 enum Cmd {
     Key(u32),
+    Release,
     Menu(String),
     Reload,
     Quit,
@@ -142,12 +143,14 @@ impl ApplicationHandler<Cmd> for Tray {
             Cmd::Key(id) => {
                 let n = self.set.iter().position(|k| k.is_some_and(|k| k.id() == id));
                 if let Some(n) = n.filter(|_| !sys::exists(PICKING)) {
-                    talk(n == 1);
+                    press(n == 1);
                 }
             }
+            Cmd::Release => release(),
             Cmd::Menu(id) => match id.as_str() {
-                "talk" => talk(false),
-                "translate" => talk(true),
+                "talk" | "translate" => {
+                    talk(id == "translate");
+                }
                 "list" => spawn("--list"),
                 "settings" => spawn("--settings"),
                 _ => el.exit(),
@@ -178,9 +181,7 @@ pub fn run() -> Result<(), String> {
     });
     let p = el.create_proxy();
     GlobalHotKeyEvent::set_event_handler(Some(move |e: GlobalHotKeyEvent| {
-        if e.state == HotKeyState::Pressed {
-            let _ = p.send_event(Cmd::Key(e.id));
-        }
+        let _ = p.send_event(if e.state == HotKeyState::Pressed { Cmd::Key(e.id) } else { Cmd::Release });
     }));
     let p = el.create_proxy();
     MenuEvent::set_event_handler(Some(move |e: MenuEvent| {

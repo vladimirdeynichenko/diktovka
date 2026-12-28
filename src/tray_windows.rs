@@ -13,12 +13,13 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, w};
 
 use crate::settings::Settings;
-use crate::proc::{self, spawn, talk};
+use crate::proc::{self, press, release, spawn, talk};
 use crate::{sys, translate};
 
 const WM_TRAY: u32 = WM_APP + 1;
 const WM_TALK: u32 = WM_APP + 2;
 const WM_RELOAD: u32 = WM_APP + 3;
+const WM_RELEASE: u32 = WM_APP + 4;
 const ID_TALK: usize = 1;
 const ID_TRANSLATE: usize = 5;
 const ID_LIST: usize = 2;
@@ -97,6 +98,9 @@ unsafe extern "system" fn keyboard_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LR
             // Автоповтор и отпускание нашей клавиши другим программам не достаются.
             if up {
                 HELD.store(0, Ordering::Relaxed);
+                unsafe {
+                    let _ = PostMessageW(HWND(WINDOW.load(Ordering::Relaxed) as *mut _), WM_RELEASE, WPARAM(0), LPARAM(0));
+                }
             }
             return LRESULT(1);
         }
@@ -138,7 +142,8 @@ unsafe fn show_menu(hwnd: HWND) {
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
         match msg {
-            WM_TALK => talk(wp.0 == 1),
+            WM_TALK => press(wp.0 == 1),
+            WM_RELEASE => release(),
             WM_RELOAD => {
                 crate::i18n::set(&Settings::load().ui);
                 load_keys();
@@ -150,8 +155,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 _ => {}
             },
             WM_COMMAND => match wp.0 & 0xffff {
-                ID_TALK => talk(false),
-                ID_TRANSLATE => talk(true),
+                id @ (ID_TALK | ID_TRANSLATE) => {
+                    talk(id == ID_TRANSLATE);
+                }
                 ID_LIST => spawn("--list"),
                 ID_SETTINGS => spawn("--settings"),
                 ID_EXIT => {

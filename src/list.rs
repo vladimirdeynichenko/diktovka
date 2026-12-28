@@ -274,10 +274,15 @@ impl Window {
             ui.painter().circle_filled(r.center(), 32.0, pal.accent.gamma_multiply(0.14));
             ui::paint_icon(ui.painter(), r.center(), Icon::Mic, 26.0, pal.accent);
             ui.add_space(12.0);
-            ui.label(RichText::new(tf!("Нажмите {} и говорите", "Press {} and speak", self.set.hotkey.shown())).size(17.0).color(pal.text));
+            ui.label(RichText::new(tf!("{} {} и говорите", "{} {} and speak", if self.set.hold { t!("Держите", "Hold") } else { t!("Нажмите", "Press") }, self.set.hotkey.shown())).size(17.0).color(pal.text));
             ui.add_space(2.0);
-            let hint = if self.set.copy { t!("Второе нажатие закончит запись,\nтекст сразу попадёт в буфер обмена", "Press again to stop,\nand the text goes straight to the clipboard") } else { t!("Второе нажатие закончит запись,\nтекст появится здесь", "Press again to stop,\nand the text appears here") };
-            ui.label(RichText::new(hint).size(14.0).color(pal.text_dim));
+            let stop = if self.set.hold { t!("Отпустите, чтобы закончить запись,", "Release to stop,") } else { t!("Второе нажатие закончит запись,", "Press again to stop,") };
+            let end = match (self.set.paste, self.set.copy) {
+                (true, _) if sys::can_paste() => t!("текст сразу вставится у курсора", "and the text is pasted at the cursor"),
+                (_, true) => t!("текст сразу попадёт в буфер обмена", "and the text goes straight to the clipboard"),
+                _ => t!("текст появится здесь", "and the text appears here"),
+            };
+            ui.label(RichText::new(format!("{stop}\n{end}")).size(14.0).color(pal.text_dim));
             if translate::ready(&self.set.lang, &self.set.target).is_ok() {
                 ui.add_space(10.0);
                 let tr = tf!("С переводом: {}  ·  {}", "With translation: {}  ·  {}", self.set.hotkey_tr.shown(), translate::name_inside(&self.set.target));
@@ -553,6 +558,11 @@ impl Window {
         };
         title(ui, t!("Горячая клавиша", "Shortcut"));
         self.hotkey(ui, false);
+        ui.add_space(8.0);
+        ui::switch(ui, &mut self.set.hold, t!("Записывать, пока клавиша нажата", "Record while the key is held down"), &pal);
+        if self.set.hold {
+            ui.label(RichText::new(t!("Отпустите, чтобы закончить. Короткое нажатие работает как обычно: запись идёт до следующего.", "Release to stop. A quick press works as usual: recording goes on until the next press.")).size(13.0).color(pal.text_dim));
+        }
 
         title(ui, t!("Микрофон", "Microphone"));
         let shown = if self.set.mic.is_empty() { sys::mic_default().to_string() } else { self.set.mic.clone() };
@@ -617,7 +627,21 @@ impl Window {
         }
 
         ui.add_space(22.0);
-        ui::switch(ui, &mut self.set.copy, t!("Сразу копировать текст в буфер обмена", "Copy the text to the clipboard right away"), &pal);
+        if ui::switch(ui, &mut self.set.copy, t!("Сразу копировать текст в буфер обмена", "Copy the text to the clipboard right away"), &pal) && !self.set.copy {
+            self.set.paste = false;
+        }
+        ui.add_space(8.0);
+        if sys::can_paste() {
+            if ui::switch(ui, &mut self.set.paste, t!("Сразу вставлять текст туда, где стоит курсор", "Paste the text at the cursor right away"), &pal) && self.set.paste {
+                self.set.copy = true;
+                sys::ask_paste();
+            }
+            if let Some(p) = sys::paste_problem().filter(|_| self.set.paste) {
+                ui.label(RichText::new(p).size(13.0).color(AMBER));
+            }
+        } else {
+            ui.label(RichText::new(t!("Вставлять текст в другие окна в Wayland пока нельзя: нажмите Ctrl+V сами.", "Pasting into other windows is not available on Wayland yet: press Ctrl+V yourself.")).size(13.0).color(pal.text_dim));
+        }
         ui.add_space(8.0);
         ui::switch(ui, &mut self.set.live, t!("Показывать текст во время речи", "Show the text while you speak"), &pal);
         ui.add_space(8.0);

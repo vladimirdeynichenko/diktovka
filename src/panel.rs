@@ -232,7 +232,8 @@ fn work(st: &State, rx: Receiver<Sound>, rate: u32, set: &Settings, target: Opti
             tf!("Текст сохранён без перевода: {e}", "Saved without translation: {e}")
         });
     }
-    match (saved, copied) {
+    let pasted = if set.paste && copied.is_ok() { sys::paste() } else { Ok(()) };
+    match (saved, copied.and(pasted)) {
         (_, Err(e)) => Err(e),
         (Err(e), _) if !set.copy => Err(tf!("Текст не сохранился: {e}", "The text was not saved: {e}")),
         _ if set.copy => Ok(Phase::Done(t!("Скопировано", "Copied").into())),

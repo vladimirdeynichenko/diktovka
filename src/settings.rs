@@ -97,6 +97,10 @@ pub struct Settings {
     pub lang: String,
     pub limit: usize,
     pub copy: bool,
+    /// Вставлять готовый текст в активное окно; без копирования не бывает.
+    pub paste: bool,
+    /// Запись идёт, пока клавишу держат; короткое нажатие работает как обычно.
+    pub hold: bool,
     /// Показывать текст рядом со значком ещё во время речи.
     pub live: bool,
 }
@@ -106,7 +110,7 @@ pub const LIMITS: [usize; 4] = [10, 20, 50, 100];
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { hotkey: Hotkey::parse("Ctrl+~").unwrap(), hotkey_tr: Hotkey::parse("Ctrl+Shift+~").unwrap(), target: "en".into(), ui: String::new(), mic: String::new(), lang: crate::i18n::resolve("").into(), limit: 20, copy: true, live: false }
+        Settings { hotkey: Hotkey::parse("Ctrl+~").unwrap(), hotkey_tr: Hotkey::parse("Ctrl+Shift+~").unwrap(), target: "en".into(), ui: String::new(), mic: String::new(), lang: crate::i18n::resolve("").into(), limit: 20, copy: true, paste: false, hold: false, live: false }
     }
 }
 
@@ -128,13 +132,15 @@ impl Settings {
             mic: get("mic").unwrap_or_default().into(),
             lang: get("lang").filter(|v| LANGS.iter().any(|l| l.0 == *v)).unwrap_or(&d.lang).into(),
             limit: get("limit").and_then(|v| v.parse().ok()).filter(|n| LIMITS.contains(n)).unwrap_or(d.limit),
-            copy: get("copy").map_or(d.copy, |v| v == "1"),
+            copy: get("copy").map_or(d.copy, |v| v == "1") || get("paste") == Some("1"),
+            paste: get("paste") == Some("1"),
+            hold: get("hold") == Some("1"),
             live: get("live").map_or(d.live, |v| v == "1"),
         }
     }
 
     fn to_text(&self) -> String {
-        format!("hotkey={}\nhotkey_translate={}\ntranslate_to={}\nui={}\nmic={}\nlang={}\nlimit={}\ncopy={}\nlive={}\n", self.hotkey.label(), self.hotkey_tr.label(), self.target, self.ui, self.mic, self.lang, self.limit, self.copy as u8, self.live as u8)
+        format!("hotkey={}\nhotkey_translate={}\ntranslate_to={}\nui={}\nmic={}\nlang={}\nlimit={}\ncopy={}\npaste={}\nhold={}\nlive={}\n", self.hotkey.label(), self.hotkey_tr.label(), self.target, self.ui, self.mic, self.lang, self.limit, self.copy as u8, self.paste as u8, self.hold as u8, self.live as u8)
     }
 
     pub fn save(&self) -> Result<(), String> {
@@ -170,8 +176,10 @@ mod tests {
 
     #[test]
     fn round_trip_and_bad_values() {
-        let s = Settings { mic: "Микрофон (USB=2)".into(), limit: 50, copy: false, live: true, lang: "en".into(), hotkey: Hotkey::parse("Alt+F9").unwrap(), hotkey_tr: Hotkey::parse("Ctrl+F9").unwrap(), target: "zh-Hans".into(), ui: "en".into() };
+        let s = Settings { mic: "Микрофон (USB=2)".into(), limit: 50, copy: false, paste: false, hold: true, live: true, lang: "en".into(), hotkey: Hotkey::parse("Alt+F9").unwrap(), hotkey_tr: Hotkey::parse("Ctrl+F9").unwrap(), target: "zh-Hans".into(), ui: "en".into() };
         assert_eq!(Settings::from_text(&s.to_text()), s);
+        let p = Settings::from_text("copy=0\npaste=1");
+        assert!(p.paste && p.copy, "вставка идёт через буфер обмена");
         assert_eq!(Settings::from_text("hotkey=Shift+C\nlimit=7\nlang=xx\nмусор"), Settings::default());
     }
 }

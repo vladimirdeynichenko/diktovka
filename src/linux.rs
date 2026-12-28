@@ -151,6 +151,62 @@ pub fn hold_clipboard() -> Result<(), String> {
     arboard::Clipboard::new().and_then(|mut c| c.set().wait().text(text)).map_err(|e| e.to_string())
 }
 
+/// В Wayland программа не может нажимать клавиши в чужих окнах.
+pub fn can_paste() -> bool {
+    !wayland()
+}
+
+/// Чего не хватает для вставки.
+pub fn paste_problem() -> Option<&'static str> {
+    None
+}
+
+pub fn ask_paste() {}
+
+/// Нажать Ctrl+V в активном окне, а в терминале — Ctrl+Shift+V.
+pub fn paste() -> Result<(), String> {
+    use x11rb::protocol::xproto::{KEY_PRESS_EVENT, KEY_RELEASE_EVENT, KeyButMask};
+    use x11rb::protocol::xtest::ConnectionExt as _;
+    if !can_paste() {
+        return Ok(());
+    }
+    let fail = |e: &dyn std::fmt::Display| tf!("Текст скопирован, но не вставлен: {e}", "The text is copied but not pasted: {e}");
+    let (conn, n) = x11rb::connect(None).map_err(|e| fail(&e))?;
+    let root = conn.setup().roots[n].root;
+    let mods = KeyButMask::SHIFT | KeyButMask::CONTROL | KeyButMask::MOD1 | KeyButMask::MOD4;
+    let held = || conn.query_pointer(root).ok().and_then(|c| c.reply().ok()).is_some_and(|r| u16::from(r.mask) & u16::from(mods) != 0);
+    if !crate::proc::keys_free(held) {
+        return Err(crate::proc::keys_held().into());
+    }
+    let (min, max) = (conn.setup().min_keycode, conn.setup().max_keycode);
+    let map = conn.get_keyboard_mapping(min, max - min + 1).map_err(|e| fail(&e))?.reply().map_err(|e| fail(&e))?;
+    let per = (map.keysyms_per_keycode as usize).max(1);
+    let code = |sym: u32, usual: u8| map.keysyms.chunks(per).position(|s| s.contains(&sym)).map_or(usual, |i| min + i as u8);
+    let mut keys = vec![code(0xffe3, 37), code(0x76, 55)];
+    if terminal(&conn, root) {
+        keys.insert(1, code(0xffe1, 50));
+    }
+    let press = |kind, k| conn.xtest_fake_input(kind, k, x11rb::CURRENT_TIME, x11rb::NONE, 0, 0, 0).map(drop).map_err(|e| fail(&e));
+    for k in &keys {
+        press(KEY_PRESS_EVENT, *k)?;
+    }
+    for k in keys.iter().rev() {
+        press(KEY_RELEASE_EVENT, *k)?;
+    }
+    conn.sync().map_err(|e| fail(&e))
+}
+
+/// Активное окно — терминал.
+fn terminal(conn: &RustConnection, root: u32) -> bool {
+    let class = || {
+        let atom = conn.intern_atom(true, b"_NET_ACTIVE_WINDOW").ok()?.reply().ok()?.atom;
+        let win = conn.get_property(false, root, atom, AtomEnum::WINDOW, 0, 1).ok()?.reply().ok()?.value32()?.next()?;
+        let class = conn.get_property(false, win, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 64).ok()?.reply().ok()?;
+        Some(String::from_utf8_lossy(&class.value).to_lowercase())
+    };
+    class().is_some_and(|c| ["term", "konsole", "kitty", "alacritty", "tilix", "ghostty", "ptyxis", "console"].iter().any(|t| c.contains(t)))
+}
+
 fn autostart_file() -> Option<PathBuf> {
     home("XDG_CONFIG_HOME", ".config").map(|d| d.join("autostart/diktovka.desktop"))
 }
@@ -188,5 +244,43 @@ pub fn message(text: &str) {
         [("zenity", vec!["--error".into(), "--no-markup".into(), "--title=Диктовка".into(), format!("--text={text}")]), ("kdialog", vec!["--title=Диктовка".into(), "--error".into(), text.into()])];
     if !tries.iter().any(|(p, a)| Command::new(p).args(a).stderr(Stdio::null()).status().is_ok()) {
         notify(text);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use x11rb::protocol::Event;
+    use x11rb::protocol::xproto::{CreateWindowAux, EventMask, InputFocus, PropMode, WindowClass};
+
+    /// Какие клавиши доходят до активного окна. Только на виртуальном экране:
+    /// `DIKTOVKA_PASTE_TEST=1 xvfb-run cargo test --release -- --ignored`.
+    #[test]
+    #[ignore]
+    fn paste_reaches_active_window() {
+        if std::env::var_os("DIKTOVKA_PASTE_TEST").is_none() {
+            return;
+        }
+        let (c, n) = x11rb::connect(None).unwrap();
+        let (root, win) = (c.setup().roots[n].root, c.generate_id().unwrap());
+        c.create_window(0, win, root, 0, 0, 50, 50, 0, WindowClass::INPUT_ONLY, 0, &CreateWindowAux::new().event_mask(EventMask::KEY_PRESS).override_redirect(1)).unwrap();
+        c.map_window(win).unwrap();
+        c.sync().unwrap();
+        c.set_input_focus(InputFocus::PARENT, win, 0u32).unwrap();
+        let active = c.intern_atom(false, b"_NET_ACTIVE_WINDOW").unwrap().reply().unwrap().atom;
+        c.change_property32(PropMode::REPLACE, root, active, AtomEnum::WINDOW, &[win]).unwrap();
+        for (class, want) in [("gedit\0Gedit\0", 4), ("xterm\0XTerm\0", 5)] {
+            c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_CLASS, AtomEnum::STRING, class.as_bytes()).unwrap();
+            c.sync().unwrap();
+            paste().unwrap();
+            let last = loop {
+                if let Event::KeyPress(e) = c.wait_for_event().unwrap() {
+                    if e.detail == 55 {
+                        break u16::from(e.state) & 5;
+                    }
+                }
+            };
+            assert_eq!(last, want, "{class}");
+        }
     }
 }

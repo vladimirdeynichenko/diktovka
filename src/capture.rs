@@ -79,6 +79,7 @@ impl Capture {
                 }
             }
             "film" => self.film = Some((Instant::now(), v.parse().unwrap_or(5.0))),
+            "scroll" => self.inject.push_back(Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: egui::vec2(0.0, v.parse().unwrap_or(-300.0)), modifiers: Modifiers::NONE }),
             "text" => self.inject.push_back(Event::Text(v.into())),
             "undo" => self.inject.push_back(Event::Key { key: egui::Key::Z, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::COMMAND | Modifiers::CTRL }),
             "grab" | "shot" => {

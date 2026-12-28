@@ -14,7 +14,7 @@ use x11rb::protocol::Event;
 use x11rb::protocol::xkb::{ConnectionExt as _, ID, PerClientFlag};
 use x11rb::protocol::xproto::{ConnectionExt as _, GrabMode, ModMask};
 
-use crate::proc::{PICKING, QUIT, RELOAD, spawn, talk};
+use crate::proc::{PICKING, QUIT, RELOAD, press, release, spawn, talk};
 use crate::settings::{Hotkey, Settings};
 use crate::{sys, translate};
 
@@ -28,6 +28,9 @@ pub fn reload() {
 
 enum Cmd {
     Talk(bool),
+    /// Горячую клавишу нажали и отпустили.
+    Press(bool),
+    Release,
     Quit,
     Reload,
 }
@@ -102,8 +105,12 @@ pub fn run() -> Result<(), String> {
     });
     for c in rx {
         match c {
-            Cmd::Talk(tr) if !sys::exists(PICKING) => talk(tr),
-            Cmd::Talk(_) => {}
+            Cmd::Talk(_) | Cmd::Press(_) if sys::exists(PICKING) => {}
+            Cmd::Talk(tr) => {
+                talk(tr);
+            }
+            Cmd::Press(tr) => press(tr),
+            Cmd::Release => release(),
             Cmd::Quit => break,
             Cmd::Reload => {
                 if let Ok(exe) = std::env::current_exe() {
@@ -182,10 +189,13 @@ fn x11(set: &Settings, tx: &Sender<Cmd>) -> Result<(), String> {
                 let state = u16::from(e.state) & u16::from(ModMask::CONTROL | ModMask::SHIFT | ModMask::M1 | ModMask::M4);
                 if let Some(&(.., tr)) = keys.iter().find(|(c, m, _)| *c == e.detail && *m == state) {
                     held = e.detail;
-                    let _ = tx.send(Cmd::Talk(tr));
+                    let _ = tx.send(Cmd::Press(tr));
                 }
             }
-            Event::KeyRelease(e) if e.detail == held => held = 0,
+            Event::KeyRelease(e) if e.detail == held => {
+                held = 0;
+                let _ = tx.send(Cmd::Release);
+            }
             _ => {}
         }
     }
@@ -209,7 +219,7 @@ fn portal_key(h: &Hotkey) -> String {
 
 fn portal(set: &Settings, tx: &Sender<Cmd>) -> Result<(), String> {
     use ashpd::desktop::global_shortcuts::{GlobalShortcuts, NewShortcut};
-    use futures_util::StreamExt;
+    use futures_util::{StreamExt, stream};
     let work = async {
         // Без регистрации портал не знает, чьё это сочетание. Старые порталы так не умеют — не страшно.
         if let Ok(id) = sys::APP_ID.parse::<ashpd::AppID>() {
@@ -217,12 +227,14 @@ fn portal(set: &Settings, tx: &Sender<Cmd>) -> Result<(), String> {
         }
         let p = GlobalShortcuts::new().await?;
         let s = p.create_session().await?;
-        let mut on = p.receive_activated().await?;
+        let down = p.receive_activated().await?.map(|e| Cmd::Press(e.shortcut_id() == "translate"));
+        let up = p.receive_deactivated().await?.map(|_| Cmd::Release);
+        let mut on = stream::select(Box::pin(down), Box::pin(up));
         let make = |id: &str, name: &str, h: &Hotkey| NewShortcut::new(id, name).preferred_trigger(Some(portal_key(h).as_str()));
         let list = [make("talk", t!("Диктовать", "Dictate"), &set.hotkey), make("translate", t!("Диктовать с переводом", "Dictate with translation"), &set.hotkey_tr)];
         p.bind_shortcuts(&s, &list, None).await?.response()?;
         while let Some(e) = on.next().await {
-            let _ = tx.send(Cmd::Talk(e.shortcut_id() == "translate"));
+            let _ = tx.send(e);
         }
         Ok::<_, ashpd::Error>(())
     };

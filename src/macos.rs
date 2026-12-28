@@ -107,6 +107,61 @@ pub fn set_clipboard(text: &str) -> Result<(), String> {
     arboard::Clipboard::new().and_then(|mut c| c.set_text(text)).map_err(|e| tf!("Буфер обмена занят: {e}", "The clipboard is busy: {e}"))
 }
 
+#[link(name = "ApplicationServices", kind = "framework")]
+unsafe extern "C" {
+    fn AXIsProcessTrusted() -> u8;
+    fn AXIsProcessTrustedWithOptions(options: *const AnyObject) -> u8;
+    fn CGEventSourceFlagsState(state: i32) -> u64;
+    fn CGEventCreateKeyboardEvent(source: *const AnyObject, key: u16, down: bool) -> *mut AnyObject;
+    fn CGEventSetFlags(event: *mut AnyObject, flags: u64);
+    fn CGEventPost(tap: u32, event: *mut AnyObject);
+    fn CFRelease(object: *mut AnyObject);
+}
+
+pub fn can_paste() -> bool {
+    true
+}
+
+/// Чего не хватает для вставки: нажимать клавиши в других программах macOS даёт только с разрешения.
+pub fn paste_problem() -> Option<&'static str> {
+    (unsafe { AXIsProcessTrusted() } == 0).then_some(t!("Разрешите Диктовке вставлять текст: Системные настройки → Конфиденциальность и безопасность → Универсальный доступ", "Allow Diktovka to paste text in System Settings → Privacy & Security → Accessibility"))
+}
+
+/// Показать системный запрос разрешения.
+pub fn ask_paste() {
+    unsafe {
+        let yes: Retained<AnyObject> = msg_send_id![class!(NSNumber), numberWithBool: true];
+        let options: Retained<AnyObject> = msg_send_id![class!(NSDictionary), dictionaryWithObject: &*yes, forKey: ns_string!("AXTrustedCheckOptionPrompt")];
+        AXIsProcessTrustedWithOptions(&*options);
+    }
+}
+
+/// Нажать Cmd+V в активном окне.
+pub fn paste() -> Result<(), String> {
+    const CMD: u64 = 1 << 20;
+    // Shift, Control, Option и Command.
+    const MODS: u64 = 0b1111 << 17;
+    if let Some(p) = paste_problem() {
+        return Err(tf!("Текст скопирован. {p}", "The text is copied. {p}"));
+    }
+    if !crate::proc::keys_free(|| unsafe { CGEventSourceFlagsState(0) } & MODS != 0) {
+        return Err(crate::proc::keys_held().into());
+    }
+    for down in [true, false] {
+        unsafe {
+            // 9 — клавиша V.
+            let e = CGEventCreateKeyboardEvent(std::ptr::null(), 9, down);
+            if e.is_null() {
+                return Err(t!("Текст скопирован, но не вставлен", "The text is copied but not pasted").into());
+            }
+            CGEventSetFlags(e, CMD);
+            CGEventPost(0, e);
+            CFRelease(e);
+        }
+    }
+    Ok(())
+}
+
 fn agent_file() -> Option<PathBuf> {
     home().map(|h| h.join("Library/LaunchAgents").join(format!("{AGENT}.plist")))
 }

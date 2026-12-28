@@ -243,6 +243,33 @@ pub fn set_clipboard(text: &str) -> Result<(), String> {
     Err(tf!("Буфер обмена занят: {err}", "The clipboard is busy: {err}"))
 }
 
+pub fn can_paste() -> bool {
+    true
+}
+
+/// Чего не хватает для вставки.
+pub fn paste_problem() -> Option<&'static str> {
+    None
+}
+
+pub fn ask_paste() {}
+
+/// Нажать Ctrl+V в активном окне.
+pub fn paste() -> Result<(), String> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::*;
+    // Клавиши диктовки ещё могут держать: Ctrl+Shift+V — уже другая команда.
+    if !crate::proc::keys_free(|| [VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN].iter().any(|k| key_down(k.0 as u32))) {
+        return Err(crate::proc::keys_held().into());
+    }
+    let key = |vk: VIRTUAL_KEY, scan, up| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, wScan: scan, dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, ..Default::default() } },
+    };
+    let all = [key(VK_CONTROL, 0x1d, false), key(VK_V, 0x2f, false), key(VK_V, 0x2f, true), key(VK_CONTROL, 0x1d, true)];
+    let sent = unsafe { SendInput(&all, size_of::<INPUT>() as i32) };
+    if sent as usize == all.len() { Ok(()) } else { Err(t!("Текст скопирован, но вставить его Windows не дала", "The text is copied, but Windows did not allow pasting it").into()) }
+}
+
 const RUN: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
 const RUN_NAME: PCWSTR = w!("Diktovka");
 
@@ -261,4 +288,41 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
         }
     };
     r.ok().map_err(|e| e.message())
+}
+
+#[cfg(test)]
+mod tests {
+    /// Открывает своё окно и вставляет в него текст. Забирает фокус и буфер обмена, поэтому
+    /// только на сервере сборки: `DIKTOVKA_PASTE_TEST=1 cargo test --release -- --ignored`.
+    #[test]
+    #[ignore]
+    fn pastes_into_active_window() {
+        if std::env::var_os("DIKTOVKA_PASTE_TEST").is_none() {
+            return;
+        }
+        let out = std::env::temp_dir().join("diktovka-paste.txt");
+        let _ = std::fs::remove_file(&out);
+        let script = concat!(env!("CARGO_MANIFEST_DIR"), "\\test\\field.ps1");
+        let mut p = std::process::Command::new("powershell.exe").args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script]).arg(&out).spawn().unwrap();
+        // Окно пишет в файл всё, что в нём появилось; пустой файл — окно готово.
+        let read = || std::fs::read_to_string(&out).unwrap_or_default();
+        for _ in 0..300 {
+            if out.exists() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let want = "Проверка вставки, 1-2-3";
+        super::set_clipboard(want).unwrap();
+        super::paste().unwrap();
+        for _ in 0..50 {
+            if read().contains(want) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let got = read();
+        let _ = p.kill();
+        assert_eq!(got.trim_start_matches('\u{feff}'), want);
+    }
 }

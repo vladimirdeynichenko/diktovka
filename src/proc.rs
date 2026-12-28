@@ -1,7 +1,10 @@
 //! Процессы программы и сигналы, которыми они обмениваются.
 
 use std::process::Command;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
+use crate::settings::Settings;
 use crate::sys;
 
 /// Идёт запись; сигнал — остановить её.
@@ -33,11 +36,52 @@ pub fn spawn(arg: &str) {
     drop(child);
 }
 
-/// Начать диктовку или закончить ту, что идёт.
-pub fn talk(translate: bool) {
-    if !sys::signal(STOP) {
+/// Начать диктовку или закончить ту, что идёт; `true` — началась новая.
+pub fn talk(translate: bool) -> bool {
+    let new = !sys::signal(STOP);
+    if new {
         spawn(if translate { "--record-translate" } else { "--record" });
     }
+    new
+}
+
+/// Держали меньше — это обычное нажатие, запись продолжается до следующего.
+const TAP: Duration = Duration::from_millis(400);
+/// Когда нажали клавишу, если запись должна закончиться с её отпусканием.
+static HELD: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Нажали горячую клавишу.
+pub fn press(translate: bool) {
+    let now = Instant::now();
+    let new = talk(translate);
+    *HELD.lock().unwrap() = (new && Settings::load().hold).then_some(now);
+}
+
+/// Отпустили горячую клавишу.
+pub fn release() {
+    let Some(at) = HELD.lock().unwrap().take().filter(|t| t.elapsed() >= TAP) else { return };
+    // Процесс записи на медленном компьютере мог ещё не запуститься.
+    std::thread::spawn(move || {
+        while !sys::signal(STOP) && at.elapsed() < Duration::from_secs(5) && HELD.lock().unwrap().is_none() {
+            std::thread::sleep(Duration::from_millis(30));
+        }
+    });
+}
+
+/// Дождаться, пока отпустят Ctrl, Shift и другие такие клавиши; `false` — держат слишком долго.
+pub fn keys_free(held: impl Fn() -> bool) -> bool {
+    let start = Instant::now();
+    while held() {
+        if start.elapsed() > Duration::from_secs(3) {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    true
+}
+
+pub fn keys_held() -> &'static str {
+    t!("Текст скопирован, но не вставлен: клавиши ещё нажаты", "The text is copied but not pasted: some keys are still held down")
 }
 
 /// Проверочный запуск не должен задевать установленную программу.

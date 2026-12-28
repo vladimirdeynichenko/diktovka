@@ -3,6 +3,19 @@
 Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версии — [SemVer](https://semver.org/lang/ru/).
 Раздел версии целиком становится описанием релиза.
 
+## [Не выпущено]
+
+### Новое
+- Готовый текст может сразу вставляться туда, где стоит курсор. Копия остаётся в буфере обмена. В Wayland недоступно, macOS попросит разрешение «Универсальный доступ».
+- Запись, пока клавиша нажата: отпустили — текст готов. Короткое нажатие работает как раньше.
+
+Обе возможности выключены, пока вы не включите их в настройках.
+
+### In English
+- The text can be pasted right at the cursor, with a copy kept in the clipboard. Not available on Wayland; macOS asks for the Accessibility permission.
+- Record while the key is held: release it to get the text. A short press works as before.
+- Both are off by default and can be turned on in Settings.
+
 ## [0.3.0] — 2026-12-28
 
 Первый открытый выпуск. Диктовка превращает речь в текст прямо на компьютере, без интернета.

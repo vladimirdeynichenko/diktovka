@@ -30,6 +30,9 @@ connection is needed. The app is written in Rust, understands Russian and Englis
   You can change the shortcut.
 - **Text as you speak.** See what the app has heard next to the icon. It corrects words while you talk and goes over
   the whole recording once more at the end, so the final text is more accurate. Turn this on in Settings.
+- **Text right at the cursor.** Diktovka can paste it where you are typing and keep a copy in the clipboard.
+  Turn this on in Settings.
+- **Record while the key is held.** Works like a walkie-talkie: hold to speak, release to get the text. Turn this on in Settings.
 - **A live recording icon.** The circle fills with red as your voice gets louder, so you can tell that the microphone hears you.
 - **Punctuation and capital letters** are added for you.
 - **Offline translation.** Ctrl+Shift+~ works the same way, but puts the translation in the clipboard.
@@ -108,6 +111,7 @@ If it does not, assign the command `~/.local/bin/diktovka --record` in the keybo
 |---|---|
 | Start or finish dictation | Ctrl+~ |
 | Dictate with translation | Ctrl+Shift+~ |
+| Speak while the key is held | turn it on in Settings and hold Ctrl+~; a short press works as usual |
 | Finish with the mouse | click the recording icon |
 | Cancel the recording | the cross that appears when you point at the icon |
 | Open the list of texts | tray icon |
@@ -125,6 +129,16 @@ No. It goes online in one case only: when you click the button to download anoth
 
 Windows: `%APPDATA%\Diktovka`, macOS: `~/Library/Application Support/Diktovka`, Linux: `~/.config/diktovka`.
 Only the settings and the list of recent texts are there. Sound is never written to disk.
+</details>
+
+<details>
+<summary>The text is not pasted at the cursor</summary>
+
+- **macOS.** Allow Diktovka to control your computer in System Settings → Privacy & Security → Accessibility.
+- **Linux.** Pasting works on X11. Wayland does not let apps press keys in other windows, so paste the text yourself there.
+- **Windows.** The system does not allow pasting into programs that run as administrator.
+
+The text stays in the clipboard in any case.
 </details>
 
 <details>
