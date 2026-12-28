@@ -65,7 +65,8 @@ jobs:
       fail-fast: false
       matrix:
         kind: ${{ fromJSON((github.event_name == 'push' || inputs.only == 'all') && '["apple","intel"]' || format('["{0}"]', inputs.only)) }}
-    runs-on: ${{ matrix.kind == 'intel' && 'macos-15-intel' || 'macos-latest' }}
+    # Машины Apple Silicon GitHub иногда не выделяет часами, поэтому и для них собираем на Intel.
+    runs-on: macos-15-intel
     timeout-minutes: 30
     env:
       DIR: ${{ matrix.kind == 'intel' && 'intel' || 'apple-silicon' }}
@@ -76,15 +77,34 @@ jobs:
       - run: bash scripts/macos/bundle.sh ${{ matrix.kind }}
       - uses: actions/upload-artifact@v7
         with: { name: '${{ env.DIR }}', path: dist/*.dmg, compression-level: 0 }
-      - run: bash test/macos.sh "dist/$DIR/Diktovka.app" frames
+      - if: matrix.kind == 'intel'
+        run: bash test/macos.sh "dist/$DIR/Diktovka.app" frames
+        timeout-minutes: 6
+      - if: always() && matrix.kind == 'intel'
+        run: MACOSX_DEPLOYMENT_TARGET=11.0 cargo test --release --target x86_64-apple-darwin
+      - if: always() && matrix.kind == 'intel'
+        run: DIKTOVKA_CONFIG_DIR=$RUNNER_TEMP/languages MACOSX_DEPLOYMENT_TARGET=11.0 cargo test --release --target x86_64-apple-darwin -- --ignored
+      - if: always() && matrix.kind == 'intel'
+        uses: actions/upload-artifact@v7
+        with: { name: frames-intel, path: frames, if-no-files-found: ignore }
+
+  # Запуск готового файла на настоящем Apple Silicon. Выпуск эту проверку не ждёт:
+  # перед публикацией нужно посмотреть, нашлась ли для неё машина.
+  apple-test:
+    needs: macos
+    if: github.event_name == 'push' || contains(fromJSON('["all","apple"]'), inputs.only)
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: apple-silicon, path: dmg }
+      - run: hdiutil attach -nobrowse -mountpoint /tmp/dmg dmg/*.dmg && cp -R /tmp/dmg/Diktovka.app . && hdiutil detach /tmp/dmg
+      - run: bash test/macos.sh Diktovka.app frames
         timeout-minutes: 6
       - if: always()
-        run: MACOSX_DEPLOYMENT_TARGET=11.0 cargo test --release --target ${{ matrix.kind == 'intel' && 'x86_64' || 'aarch64' }}-apple-darwin
-      - if: always()
-        run: DIKTOVKA_CONFIG_DIR=$RUNNER_TEMP/languages MACOSX_DEPLOYMENT_TARGET=11.0 cargo test --release --target ${{ matrix.kind == 'intel' && 'x86_64' || 'aarch64' }}-apple-darwin -- --ignored
-      - if: always()
         uses: actions/upload-artifact@v7
-        with: { name: 'frames-${{ matrix.kind }}', path: frames, if-no-files-found: ignore }
+        with: { name: frames-apple, path: frames, if-no-files-found: ignore }
 
   publish:
     needs: [windows, linux, macos]

@@ -25,15 +25,27 @@ python3 scripts/licenses.py "$target" "$app/Contents/Resources/THIRD-PARTY-LICEN
 cp scripts/macos/ru.strings "$app/Contents/Resources/ru.lproj/InfoPlist.strings"
 sed "s/@VERSION@/$version/g" scripts/macos/Info.plist > "$app/Contents/Info.plist"
 
+# Значок рисует сама программа. Если на этом Mac она не запускается (сборка для Apple Silicon
+# на Intel), для значка собираем её ещё и под этот процессор.
+draw=$bin
+if [ "$kind" = apple ] && [ "$(uname -m)" != arm64 ]; then
+    cargo build --release
+    draw=target/release/diktovka
+fi
 set=$(mktemp -d)/AppIcon.iconset && mkdir -p "$set"
 for n in 16 32 128 256 512; do
-    "$bin" --write-icon "$set/icon_${n}x$n.png" $n
-    "$bin" --write-icon "$set/icon_${n}x$n@2x.png" $((n * 2))
+    "$draw" --write-icon "$set/icon_${n}x$n.png" $n
+    "$draw" --write-icon "$set/icon_${n}x$n@2x.png" $((n * 2))
 done
 iconutil -c icns "$set" -o "$app/Contents/Resources/AppIcon.icns"
 
 # Подпись «ad hoc»: без неё Apple Silicon не запустит программу вовсе.
 codesign --force --sign - "$app"
+codesign --verify --strict --verbose "$app"
+arch=$(lipo -archs "$app/Contents/MacOS/diktovka")
+[ "$arch" = "${target%%-*}" ] || [ "$arch/$kind" = arm64/apple ] || { echo "Не тот процессор: $arch" >&2; exit 1; }
+otool -L "$app/Contents/MacOS/diktovka" | tail -n +2 | grep -vE '^[[:space:]]/(usr/lib|System)/' && { echo "Лишние библиотеки" >&2; exit 1; }
+vtool -show-build "$app/Contents/MacOS/diktovka" | grep -E 'minos|version' || true
 
 stage=$(mktemp -d)
 cp -R "$app" "$stage/"

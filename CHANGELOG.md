@@ -14,11 +14,15 @@
 ### Исправлено
 - Linux: установщик проверяет системные библиотеки и подсказывает, что доставить. Раньше без `libxkbcommon-x11` значок записи не появлялся, и программа ничего не сообщала.
 
+### Важно знать
+- Файл для Apple Silicon собран на Mac с Intel, и перед выпуском его не запускали: у GitHub не нашлось свободной машины. Предыдущая сборка почти с тем же кодом проверку на Apple Silicon прошла. Если что-то не работает, напишите в [Issues](https://github.com/vladimirdeynichenko/diktovka/issues).
+
 ### In English
 - The text is pasted right at the cursor, with a copy kept in the clipboard. You can turn this off in Settings. Not available on Wayland; macOS asks for the Accessibility permission.
 - Record while the key is held: release it to get the text. Turn this on in Settings; a short press works as before.
 - After an update, pasting turns on by itself unless you had turned off copying to the clipboard.
 - Linux: the installer checks for the system libraries the app needs and tells you what to install.
+- The Apple Silicon file was built on an Intel Mac and was not launched before the release, because GitHub had no free machine. The previous build, with almost the same code, passed the checks on Apple Silicon. Please report problems in [Issues](https://github.com/vladimirdeynichenko/diktovka/issues).
 
 ## [0.3.0] — 2026-12-28
 
