@@ -1,0 +1,5 @@
+# Проверка окна без микрофона и без снимка экрана: run.sh имя аргумент [wav] "шаги"
+D="E:/Diktovka/test/out"; mkdir -p "$D/profile"
+export DIKTOVKA_CONFIG_DIR="$D/profile" DIKTOVKA_CAPTURE="$D/$1.png|$4"
+[ -n "$3" ] && export DIKTOVKA_WAV="E:/Diktovka/test/$3"
+timeout 60 E:/Diktovka/target/release/diktovka.exe "$2"; echo "$1: $?"

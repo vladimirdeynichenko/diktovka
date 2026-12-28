@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Diktovka</string>
+    <key>CFBundleDisplayName</key>
+    <string>Diktovka</string>
+    <key>CFBundleIdentifier</key>
+    <string>io.github.vladimirdeynichenko.diktovka</string>
+    <key>CFBundleExecutable</key>
+    <string>diktovka</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>@VERSION@</string>
+    <key>CFBundleVersion</key>
+    <string>@VERSION@</string>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>en</string>
+        <string>ru</string>
+    </array>
+    <key>LSMinimumSystemVersion</key>
+    <string>11.0</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.productivity</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Diktovka turns your speech into text on this Mac. Audio is not stored or sent anywhere.</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>© 2026 Vladimir Deynichenko, GPL-3.0</string>
+</dict>
+</plist>

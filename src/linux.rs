@@ -1,0 +1,192 @@
+//! Linux: окна, буфер обмена и автозапуск. Работает в X11 и Wayland.
+//!
+//! В Wayland программа не может сама поставить окно в угол экрана и не забирать фокус,
+//! поэтому значок записи рисуется через XWayland, который есть во всех обычных окружениях.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+use x11rb::connection::Connection;
+use x11rb::protocol::randr::ConnectionExt as _;
+use x11rb::protocol::xproto::{AtomEnum, ChangeWindowAttributesAux, ConfigureWindowAux, ConnectionExt as _, StackMode};
+use x11rb::rust_connection::RustConnection;
+use x11rb::wrapper::ConnectionExt as _;
+
+pub use crate::unix::*;
+
+pub const APP_ID: &str = "io.github.vladimirdeynichenko.Diktovka";
+pub fn mic_access() -> &'static str {
+    t!("Микрофон недоступен. Проверьте звук в параметрах системы", "The microphone is unavailable. Check the sound settings of your system")
+}
+
+fn env(k: &str) -> Option<PathBuf> {
+    std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
+fn home(var: &str, sub: &str) -> Option<PathBuf> {
+    env(var).or_else(|| Some(env("HOME")?.join(sub)))
+}
+
+pub fn config_dir() -> Option<PathBuf> {
+    home("XDG_CONFIG_HOME", ".config").map(|d| d.join("diktovka"))
+}
+
+pub fn data_dir() -> Option<PathBuf> {
+    home("XDG_DATA_HOME", ".local/share").map(|d| d.join("diktovka"))
+}
+
+/// Личная папка для сокетов.
+pub fn run_base() -> PathBuf {
+    env("XDG_RUNTIME_DIR").or_else(|| home("XDG_CACHE_HOME", ".cache")).unwrap_or_else(std::env::temp_dir)
+}
+
+pub fn wayland() -> bool {
+    env("WAYLAND_DISPLAY").is_some()
+}
+
+pub fn handle(frame: &eframe::Frame) -> Option<isize> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    match frame.window_handle().ok()?.as_raw() {
+        RawWindowHandle::Xlib(h) => Some(h.window as isize),
+        RawWindowHandle::Xcb(h) => Some(h.window.get() as isize),
+        _ => None,
+    }
+}
+
+/// Размытия под окном у Linux единого нет: фон рисуем непрозрачным.
+pub fn glass(_: isize) -> bool {
+    false
+}
+
+pub fn panel_options(o: &mut eframe::NativeOptions) {
+    o.viewport.window_type = Some(eframe::egui::X11WindowType::Notification);
+    if env("DISPLAY").is_some() {
+        o.event_loop_builder = Some(Box::new(|b| {
+            use winit::platform::x11::EventLoopBuilderExtX11;
+            b.with_x11();
+        }));
+    }
+}
+
+/// Рабочая область монитора: левый, верхний, правый и нижний край в пикселях.
+pub type Place = Option<[i32; 4]>;
+
+/// Монитор, на котором сейчас указатель.
+pub fn active_monitor() -> Place {
+    let (conn, n) = x11rb::connect(None).ok()?;
+    let root = conn.setup().roots[n].root;
+    let p = conn.query_pointer(root).ok()?.reply().ok()?;
+    let mons = conn.randr_get_monitors(root, true).ok()?.reply().ok()?.monitors;
+    let under = |m: &&x11rb::protocol::randr::MonitorInfo| {
+        let (x, y) = (p.root_x as i32 - m.x as i32, p.root_y as i32 - m.y as i32);
+        x >= 0 && y >= 0 && x < m.width as i32 && y < m.height as i32
+    };
+    let m = mons.iter().find(under).or_else(|| mons.iter().find(|m| m.primary)).or(mons.first())?;
+    let mut r = [m.x as i32, m.y as i32, m.x as i32 + m.width as i32, m.y as i32 + m.height as i32];
+    // Без панелей окружения; у нескольких мониторов эта область общая, поэтому берём пересечение.
+    if let Some(w) = cardinals(&conn, root, "_NET_WORKAREA").filter(|w| w.len() >= 4) {
+        let w = [w[0] as i32, w[1] as i32, (w[0] + w[2]) as i32, (w[1] + w[3]) as i32];
+        let cut = [r[0].max(w[0]), r[1].max(w[1]), r[2].min(w[2]), r[3].min(w[3])];
+        if cut[2] - cut[0] > 200 && cut[3] - cut[1] > 200 {
+            r = cut;
+        }
+    }
+    Some(r)
+}
+
+fn cardinals(conn: &RustConnection, win: u32, name: &str) -> Option<Vec<u32>> {
+    let atom = conn.intern_atom(true, name.as_bytes()).ok()?.reply().ok()?.atom;
+    let r = conn.get_property(false, win, atom, AtomEnum::CARDINAL, 0, 64).ok()?.reply().ok()?;
+    Some(r.value32()?.collect())
+}
+
+/// Значок записи в правом нижнем углу. Окно помечается как не управляемое окружением до первого
+/// показа: оно поверх остальных и не забирает фокус у программы, где печатают.
+pub fn place_panel(h: isize, place: Place, scale: f32, (w, ht): (f32, f32)) {
+    thread_local!(static CONN: Option<RustConnection> = x11rb::connect(None).ok().map(|c| c.0));
+    CONN.with(|c| {
+        let Some(c) = c else { return };
+        let (w, ht) = ((w * scale).round() as i32, (ht * scale).round() as i32);
+        let gap = (6.0 * scale) as i32;
+        let mut conf = ConfigureWindowAux::new().width(w as u32).height(ht as u32).stack_mode(StackMode::ABOVE);
+        if let Some(a) = place {
+            conf = conf.x(a[2] - w - gap).y(a[3] - ht - gap);
+        }
+        let _ = c.change_window_attributes(h as u32, &ChangeWindowAttributesAux::new().override_redirect(1));
+        let _ = c.configure_window(h as u32, &conf);
+        let _ = c.sync();
+    });
+}
+
+/// Содержимое буфера в Linux живёт, пока жив процесс, который его положил:
+/// держит его отдельный `diktovka --hold-clipboard`, до следующего копирования.
+pub fn set_clipboard(text: &str) -> Result<(), String> {
+    use std::io::Write;
+    let run = || -> std::io::Result<bool> {
+        let mut child = Command::new(std::env::current_exe()?).arg("--hold-clipboard").stdin(Stdio::piped()).stdout(Stdio::null()).spawn()?;
+        if let Some(mut s) = child.stdin.take() {
+            s.write_all(text.as_bytes())?;
+        }
+        // Сбой виден сразу: исправный процесс остаётся ждать.
+        for _ in 0..12 {
+            std::thread::sleep(Duration::from_millis(10));
+            if let Some(code) = child.try_wait()? {
+                return Ok(code.success());
+            }
+        }
+        std::thread::spawn(move || child.wait());
+        Ok(true)
+    };
+    match run() {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(t!("Буфер обмена недоступен", "The clipboard is unavailable").into()),
+        Err(e) => Err(tf!("Буфер обмена недоступен: {e}", "The clipboard is unavailable: {e}")),
+    }
+}
+
+pub fn hold_clipboard() -> Result<(), String> {
+    use arboard::SetExtLinux;
+    let text = std::io::read_to_string(std::io::stdin()).map_err(|e| e.to_string())?;
+    arboard::Clipboard::new().and_then(|mut c| c.set().wait().text(text)).map_err(|e| e.to_string())
+}
+
+fn autostart_file() -> Option<PathBuf> {
+    home("XDG_CONFIG_HOME", ".config").map(|d| d.join("autostart/diktovka.desktop"))
+}
+
+pub fn autostart() -> bool {
+    autostart_file().is_some_and(|p| p.is_file())
+}
+
+pub fn set_autostart(on: bool) -> Result<(), String> {
+    let p = autostart_file().ok_or(t!("не найдена домашняя папка", "home folder not found"))?;
+    let r = if on {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let text = format!("[Desktop Entry]\nType=Application\nName=Диктовка\nExec=\"{}\" --tray\nIcon=diktovka\nX-GNOME-Autostart-enabled=true\n", exe.display());
+        std::fs::create_dir_all(p.parent().unwrap()).and_then(|_| std::fs::write(p, text))
+    } else {
+        std::fs::remove_file(p)
+    };
+    r.map_err(|e| e.to_string())
+}
+
+pub fn open_dir(p: &Path) -> std::io::Result<()> {
+    let mut c = Command::new("xdg-open").arg(p).spawn()?;
+    std::thread::spawn(move || c.wait());
+    Ok(())
+}
+
+/// Ненавязчивое уведомление окружения.
+pub fn notify(text: &str) {
+    eprintln!("{text}");
+    let _ = Command::new("notify-send").args(["--app-name=Диктовка", "--icon=diktovka", t!("Диктовка", "Diktovka"), text]).status();
+}
+
+pub fn message(text: &str) {
+    let tries: [(&str, Vec<String>); 2] =
+        [("zenity", vec!["--error".into(), "--no-markup".into(), "--title=Диктовка".into(), format!("--text={text}")]), ("kdialog", vec!["--title=Диктовка".into(), "--error".into(), text.into()])];
+    if !tries.iter().any(|(p, a)| Command::new(p).args(a).stderr(Stdio::null()).status().is_ok()) {
+        notify(text);
+    }
+}

@@ -1,0 +1,57 @@
+name: Build
+
+# Сборка для Linux и macOS. Запуск вручную: минуты облачных Mac в закрытом репозитории ограничены.
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'linux, apple, intel или all'
+        default: all
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    if: contains(fromJSON('["all","linux"]'), inputs.only)
+    # 22.04 — чтобы программа запускалась и на дистрибутивах постарше.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libxkbcommon-dev libwayland-dev libxcb1-dev libgl1-mesa-dev zstd xvfb xdotool xclip dbus-x11
+      - run: bash scripts/linux/package.sh
+      - run: cargo test --release
+      - run: X=$PWD/target/release/diktovka bash test/linux.sh
+      - uses: actions/upload-artifact@v7
+        with: { name: linux, path: dist/*.tar.gz, compression-level: 0 }
+
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { kind: apple, os: macos-latest, dir: apple-silicon }
+          - { kind: intel, os: macos-15-intel, dir: intel }
+    runs-on: ${{ matrix.os }}
+    if: contains(fromJSON('["all","apple","intel"]'), inputs.only)
+    timeout-minutes: 30
+    steps:
+      - if: inputs.only == 'all' || inputs.only == matrix.kind
+        uses: actions/checkout@v7
+      - if: inputs.only == 'all' || inputs.only == matrix.kind
+        uses: dtolnay/rust-toolchain@stable
+      - if: inputs.only == 'all' || inputs.only == matrix.kind
+        uses: Swatinem/rust-cache@v2
+      - if: inputs.only == 'all' || inputs.only == matrix.kind
+        run: bash scripts/macos/bundle.sh ${{ matrix.kind }}
+      - if: inputs.only == 'all' || inputs.only == matrix.kind
+        uses: actions/upload-artifact@v7
+        with: { name: '${{ matrix.dir }}', path: dist/*.dmg, compression-level: 0 }
+      - if: inputs.only == 'all' || inputs.only == matrix.kind
+        run: bash test/macos.sh dist/${{ matrix.dir }}/Diktovka.app frames
+      - if: always() && (inputs.only == 'all' || inputs.only == matrix.kind)
+        uses: actions/upload-artifact@v7
+        with: { name: 'frames-${{ matrix.kind }}', path: frames, if-no-files-found: ignore }

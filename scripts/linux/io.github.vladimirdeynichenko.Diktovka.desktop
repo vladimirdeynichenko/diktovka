@@ -1,0 +1,30 @@
+[Desktop Entry]
+Type=Application
+Name=Diktovka
+Name[ru]=Диктовка
+GenericName=Voice dictation
+GenericName[ru]=Голос в текст
+Comment=Speech to text and straight to the clipboard, offline
+Comment[ru]=Голос в текст и сразу в буфер обмена, без интернета
+Exec=@EXEC@
+Icon=diktovka
+Terminal=false
+Categories=Utility;AudioVideo;
+Keywords=dictation;speech;voice;диктовка;голос;речь;
+StartupWMClass=io.github.vladimirdeynichenko.Diktovka
+Actions=Record;Translate;Settings;
+
+[Desktop Action Record]
+Name=Start or stop dictation
+Name[ru]=Начать или закончить диктовку
+Exec=@EXEC@ --record
+
+[Desktop Action Translate]
+Name=Dictate with translation
+Name[ru]=Диктовать с переводом
+Exec=@EXEC@ --record-translate
+
+[Desktop Action Settings]
+Name=Settings
+Name[ru]=Настройки
+Exec=@EXEC@ --settings

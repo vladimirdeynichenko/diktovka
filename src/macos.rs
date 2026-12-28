@@ -1,0 +1,166 @@
+//! macOS: окна, доступ к микрофону, буфер обмена и автозапуск.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
+use objc2::{class, msg_send, msg_send_id};
+use objc2_foundation::{NSPoint, NSRect, NSSize, ns_string};
+
+pub use crate::unix::*;
+
+pub fn mic_access() -> &'static str {
+    t!("Нет доступа к микрофону. Разрешите его Диктовке: Системные настройки → Конфиденциальность и безопасность → Микрофон", "No access to the microphone. Allow it for Diktovka in System Settings → Privacy & Security → Microphone")
+}
+const AGENT: &str = "io.github.vladimirdeynichenko.diktovka";
+
+fn home() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(PathBuf::from)
+}
+
+pub fn config_dir() -> Option<PathBuf> {
+    home().map(|h| h.join("Library/Application Support/Diktovka"))
+}
+
+pub fn data_dir() -> Option<PathBuf> {
+    config_dir()
+}
+
+/// Личная папка для сокетов: у macOS временная папка у каждого пользователя своя.
+pub fn run_base() -> PathBuf {
+    std::env::temp_dir()
+}
+
+#[link(name = "AVFoundation", kind = "framework")]
+unsafe extern "C" {}
+
+/// Доступ к микрофону уже запрещён: macOS вместо звука отдаёт тишину, поэтому говорим сразу.
+pub fn mic_denied() -> bool {
+    let status: isize = unsafe { msg_send![class!(AVCaptureDevice), authorizationStatusForMediaType: ns_string!("soun")] };
+    status == 1 || status == 2
+}
+
+/// NSView окна.
+pub fn handle(frame: &eframe::Frame) -> Option<isize> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    match frame.window_handle().ok()?.as_raw() {
+        RawWindowHandle::AppKit(h) => Some(h.ns_view.as_ptr() as isize),
+        _ => None,
+    }
+}
+
+fn ns_window(view: isize) -> Option<Retained<AnyObject>> {
+    let view = view as *mut AnyObject;
+    if view.is_null() { None } else { unsafe { msg_send_id![view, window] } }
+}
+
+#[link(name = "CoreGraphics", kind = "framework")]
+unsafe extern "C" {
+    fn CGSMainConnectionID() -> *mut AnyObject;
+    fn CGSSetWindowBackgroundBlurRadius(conn: *mut AnyObject, window: isize, radius: i64) -> i32;
+}
+
+/// Размытый фон под окном — тем же способом, что и у самой библиотеки окон winit.
+pub fn glass(h: isize) -> bool {
+    let Some(w) = ns_window(h) else { return false };
+    unsafe {
+        let n: isize = msg_send![&w, windowNumber];
+        CGSSetWindowBackgroundBlurRadius(CGSMainConnectionID(), n, 40) == 0
+    }
+}
+
+pub fn panel_options(o: &mut eframe::NativeOptions) {
+    use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
+    o.event_loop_builder = Some(Box::new(|b| {
+        // Без значка в Dock и без перехода в нашу программу: печатают-то в другой.
+        b.with_activation_policy(ActivationPolicy::Accessory).with_activate_ignoring_other_apps(false).with_default_menu(false);
+    }));
+}
+
+/// Экран выбирается уже при показе окна.
+pub type Place = ();
+
+pub fn active_monitor() -> Place {}
+
+/// Значок записи в правом нижнем углу экрана с активным окном, поверх всех окон и рабочих столов.
+pub fn place_panel(h: isize, _: Place, _scale: f32, (w, ht): (f32, f32)) {
+    let Some(win) = ns_window(h) else { return };
+    unsafe {
+        let screen: Option<Retained<AnyObject>> = msg_send_id![class!(NSScreen), mainScreen];
+        let Some(screen) = screen else { return };
+        let area: NSRect = msg_send![&screen, visibleFrame];
+        let (w, ht, gap) = (w as f64, ht as f64, 6.0);
+        // Начало координат — левый нижний угол.
+        let frame = NSRect::new(NSPoint::new(area.origin.x + area.size.width - w - gap, area.origin.y + gap), NSSize::new(w, ht));
+        const STATUS_LEVEL: isize = 25;
+        // canJoinAllSpaces | stationary | fullScreenAuxiliary
+        let everywhere: usize = 1 | 1 << 4 | 1 << 8;
+        let _: () = msg_send![&win, setLevel: STATUS_LEVEL];
+        let _: () = msg_send![&win, setCollectionBehavior: everywhere];
+        let _: () = msg_send![&win, setHasShadow: false];
+        let _: () = msg_send![&win, setFrame: frame, display: true];
+    }
+}
+
+pub fn set_clipboard(text: &str) -> Result<(), String> {
+    arboard::Clipboard::new().and_then(|mut c| c.set_text(text)).map_err(|e| tf!("Буфер обмена занят: {e}", "The clipboard is busy: {e}"))
+}
+
+fn agent_file() -> Option<PathBuf> {
+    home().map(|h| h.join("Library/LaunchAgents").join(format!("{AGENT}.plist")))
+}
+
+pub fn autostart() -> bool {
+    agent_file().is_some_and(|p| p.is_file())
+}
+
+pub fn set_autostart(on: bool) -> Result<(), String> {
+    let p = agent_file().ok_or(t!("не найдена домашняя папка", "home folder not found"))?;
+    let r = if on {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?.display().to_string();
+        let exe = exe.replace('&', "&amp;").replace('<', "&lt;");
+        let text = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>{AGENT}</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>{exe}</string>
+        <string>--tray</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+</dict>
+</plist>
+"#
+        );
+        std::fs::create_dir_all(p.parent().unwrap()).and_then(|_| std::fs::write(p, text))
+    } else {
+        std::fs::remove_file(p)
+    };
+    r.map_err(|e| e.to_string())
+}
+
+pub fn open_dir(p: &Path) -> std::io::Result<()> {
+    let mut c = Command::new("open").arg(p).spawn()?;
+    std::thread::spawn(move || c.wait());
+    Ok(())
+}
+
+/// Текст передаётся аргументом, а не частью сценария.
+fn script(line: &str, text: &str) {
+    eprintln!("{text}");
+    let _ = Command::new("osascript").args(["-e", "on run argv", "-e", line, "-e", "end run", text]).status();
+}
+
+pub fn notify(text: &str) {
+    script("display notification (item 1 of argv) with title \"Диктовка\"", text);
+}
+
+pub fn message(text: &str) {
+    script("display alert \"Диктовка\" message (item 1 of argv)", text);
+}

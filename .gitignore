@@ -1,0 +1,10 @@
+/target
+/vendor/tinyasr-src
+/models
+/test/*.wav
+/test/out
+/test/tr/out
+/test/tr/models
+/test/tr/target
+!/test/simple.wav
+/dist
