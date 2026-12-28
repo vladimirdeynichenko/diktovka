@@ -24,6 +24,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libxkbcommon-dev libwayland-dev libxcb1-dev libgl1-mesa-dev zstd xvfb xdotool xclip dbus-x11
       - run: bash scripts/linux/package.sh
       - run: cargo test --release
+      - run: DIKTOVKA_CONFIG_DIR=$RUNNER_TEMP/languages cargo test --release -- --ignored
       - run: X=$PWD/target/release/diktovka bash test/linux.sh
       - uses: actions/upload-artifact@v7
         with: { name: linux, path: dist/*.tar.gz, compression-level: 0 }
@@ -49,6 +50,8 @@ jobs:
         timeout-minutes: 6
       - if: always()
         run: MACOSX_DEPLOYMENT_TARGET=11.0 cargo test --release --target ${{ matrix.kind == 'intel' && 'x86_64' || 'aarch64' }}-apple-darwin
+      - if: always()
+        run: DIKTOVKA_CONFIG_DIR=$RUNNER_TEMP/languages MACOSX_DEPLOYMENT_TARGET=11.0 cargo test --release --target ${{ matrix.kind == 'intel' && 'x86_64' || 'aarch64' }}-apple-darwin -- --ignored
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: 'frames-${{ matrix.kind }}', path: frames, if-no-files-found: ignore }
