@@ -5,6 +5,8 @@ python scripts/check-update.py dist/файл-выпуска [Программа.
 """
 import hashlib, json, os, pathlib, shutil, subprocess, sys, tempfile, time
 
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
 NAME = "Diktovka"
 NOTES = "### Новое\n- Проверка обновления"
 if not os.environ.get("CI"):
@@ -44,14 +46,27 @@ if sys.platform == "win32":
     subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(unpack() / "install.ps1")], check=True, timeout=120)
     home = pathlib.Path(os.environ["LOCALAPPDATA"]) / "Programs" / NAME
     exe, sign = home / f"{NAME}.exe", home / "uninstall.ps1"
-    running = lambda: f"{NAME}.exe".lower().encode() in subprocess.run(["tasklist"], capture_output=True).stdout.lower()
-    sign.unlink()  # вернёт только новая установка
+    menu = pathlib.Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs"
+    link = lambda: [p for n in ("Диктовка", "Diktovka") if (p := menu / f"{n}.lnk").exists()]
+    started = lambda: f"{NAME}.exe".lower().encode() in subprocess.run(["tasklist"], capture_output=True).stdout.lower()
+    # Установщик уже запустил программу, а работающий файл не изменить: закрываем и открываем снова.
+    wait("первый запуск", started)
+    subprocess.run([str(exe), "--quit"], timeout=30)
+    wait("закрытие программы", lambda: not started())
     with open(exe, "ab") as f:
         f.write(b"OLD")
+    old = subprocess.Popen([str(exe), "--tray"])
+    time.sleep(3)
+    assert old.poll() is None, "прежняя версия не запустилась"
+    # Ярлык и uninstall.ps1 вернёт только новая установка.
+    for l in link():
+        l.unlink()
+    sign.unlink()
     assert update(exe, "bad") != 0 and exe.read_bytes().endswith(b"OLD"), "поставлен файл с чужой контрольной суммой"
     assert update(exe, "good") == 0, "обновление не началось"
-    wait("установка новой версии", lambda: sign.exists() and not exe.read_bytes().endswith(b"OLD"))
-    wait("запуск новой версии", running)
+    wait("установка новой версии", lambda: link() and sign.exists() and not exe.read_bytes().endswith(b"OLD"))
+    assert old.wait(5) is not None, "прежняя версия не закрылась"
+    wait("запуск новой версии", started)
     subprocess.run(["taskkill", "/F", "/IM", f"{NAME}.exe"])
 elif sys.platform == "darwin":
     app = d / "Applications" / f"{NAME}.app"
