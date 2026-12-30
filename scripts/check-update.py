@@ -51,7 +51,7 @@ if sys.platform == "win32":
     started = lambda: f"{NAME}.exe".lower().encode() in subprocess.run(["tasklist"], capture_output=True).stdout.lower()
     # Установщик уже запустил программу, а работающий файл не изменить: закрываем и открываем снова.
     wait("первый запуск", started)
-    subprocess.run([str(exe), "--quit"], timeout=30)
+    subprocess.run(["taskkill", "/F", "/IM", f"{NAME}.exe"])  # и окно, и значок у часов
     wait("закрытие программы", lambda: not started())
     with open(exe, "ab") as f:
         f.write(b"OLD")
