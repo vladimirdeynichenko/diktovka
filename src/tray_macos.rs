@@ -16,7 +16,7 @@ use winit::window::WindowId;
 
 use crate::proc::{PICKING, QUIT, RELOAD, press, release, spawn, talk};
 use crate::settings::{Hotkey, Settings};
-use crate::{sys, translate};
+use crate::{sys, translate, update};
 
 pub fn quit() {
     sys::signal(QUIT);
@@ -32,6 +32,8 @@ enum Cmd {
     Menu(String),
     Reload,
     Quit,
+    /// Вышла новая версия.
+    News(String),
 }
 
 struct Tray {
@@ -95,6 +97,9 @@ fn menu(s: &Settings) -> Menu {
         &PredefinedMenuItem::separator(),
         &item("quit", t!("Выход", "Quit").into()),
     ]);
+    if let Some(v) = update::news() {
+        let _ = m.insert(&item("update", tf!("Обновить до {v}…", "Update to {v}…")), 4);
+    }
     m
 }
 
@@ -153,10 +158,17 @@ impl ApplicationHandler<Cmd> for Tray {
                 }
                 "list" => spawn("--list"),
                 "settings" => spawn("--settings"),
+                "update" => spawn("--new-version"),
                 _ => el.exit(),
             },
             Cmd::Reload => self.load(),
             Cmd::Quit => el.exit(),
+            Cmd::News(v) => {
+                if let Some(i) = &self.icon {
+                    i.set_menu(Some(Box::new(menu(&Settings::load()))));
+                }
+                sys::notify(&update::notice(&v));
+            }
         }
     }
 
@@ -187,6 +199,8 @@ pub fn run() -> Result<(), String> {
     MenuEvent::set_event_handler(Some(move |e: MenuEvent| {
         let _ = p.send_event(Cmd::Menu(e.id.0));
     }));
+    let p = el.create_proxy();
+    update::watch(move |v| drop(p.send_event(Cmd::News(v.into()))));
     let keys = GlobalHotKeyManager::new().map_err(|e| tf!("Горячие клавиши не работают: {e}", "Shortcuts do not work: {e}"))?;
     let mut tray = Tray { icon: None, keys, set: [None; 2], reopen: None };
     el.run_app(&mut tray).map_err(|e| e.to_string())

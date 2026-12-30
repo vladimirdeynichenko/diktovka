@@ -14,7 +14,8 @@ use crate::settings::{self, Hotkey, LANGS, LIMITS, Settings};
 use crate::theme::{self, Palette};
 use crate::ui::{self, Icon, chip, icon_button, icon_primary};
 use crate::langs::CATALOG;
-use crate::{i18n, mic, proc, speech, sys, translate, tray};
+use crate::update::{State, Updater};
+use crate::{i18n, mic, proc, speech, sys, translate, tray, update};
 
 /// Имя программы для Linux: по нему окружение находит значок и ярлык.
 const APP_ID: &str = "io.github.vladimirdeynichenko.Diktovka";
@@ -26,24 +27,39 @@ enum View {
     List,
     Settings,
     Langs,
+    Update,
+}
+
+/// С чего открыть окно.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Start {
+    List,
+    Settings,
+    Update,
 }
 
 #[derive(Default)]
 struct Inbox {
     changed: AtomicBool,
     settings: AtomicBool,
+    update: AtomicBool,
     window: AtomicIsize,
 }
 
-pub fn run(open_settings: bool) -> Result<(), String> {
+pub fn run(start: Start) -> Result<(), String> {
     let make = |n| sys::Signal::new(n).ok_or(t!("не удалось открыть окно", "could not open the window"));
     let (show, running) = make(proc::SHOW)?;
     if running {
         sys::let_foreground();
-        sys::signal(if open_settings { proc::SHOW_SETTINGS } else { proc::SHOW });
+        sys::signal(match start {
+            Start::List => proc::SHOW,
+            Start::Settings => proc::SHOW_SETTINGS,
+            Start::Update => proc::SHOW_UPDATE,
+        });
         return Ok(());
     }
     let (show_settings, _) = make(proc::SHOW_SETTINGS)?;
+    let (show_update, _) = make(proc::SHOW_UPDATE)?;
     let (changed, _) = make(proc::CHANGED)?;
     let inbox = Arc::new(Inbox::default());
 
@@ -68,11 +84,11 @@ pub fn run(open_settings: bool) -> Result<(), String> {
             let (ctx, inb) = (cc.egui_ctx.clone(), inbox.clone());
             std::thread::spawn(move || {
                 loop {
-                    match sys::wait_any(&[&show, &show_settings, &changed]) {
+                    match sys::wait_any(&[&show, &show_settings, &changed, &show_update]) {
                         2 => inb.changed.store(true, Ordering::Relaxed),
-                        n @ (0 | 1) => {
-                            if n == 1 {
-                                inb.settings.store(true, Ordering::Relaxed);
+                        n @ (0 | 1 | 3) => {
+                            if n > 0 {
+                                if n == 1 { &inb.settings } else { &inb.update }.store(true, Ordering::Relaxed);
                             }
                             sys::bring_up(inb.window.load(Ordering::Relaxed), &ctx);
                         }
@@ -94,6 +110,8 @@ pub fn run(open_settings: bool) -> Result<(), String> {
                 filter: String::new(),
                 job: None,
                 lang_error: None,
+                update: None,
+                news: update::news(),
                 focused: true,
                 mics: vec![],
                 autostart: false,
@@ -105,8 +123,10 @@ pub fn run(open_settings: bool) -> Result<(), String> {
                 glass: false,
                 capture: Capture::from_env(),
             };
-            if open_settings {
-                w.open_settings();
+            match start {
+                Start::List => {}
+                Start::Settings => w.open_settings(),
+                Start::Update => w.open_update(&cc.egui_ctx),
             }
             Ok(Box::new(w))
         }),
@@ -131,6 +151,9 @@ struct Window {
     filter: String,
     job: Option<Arc<translate::Job>>,
     lang_error: Option<String>,
+    update: Option<Updater>,
+    /// Вышедшая версия, о которой ещё не просили молчать.
+    news: Option<String>,
     focused: bool,
     mics: Vec<String>,
     autostart: bool,
@@ -193,6 +216,14 @@ impl Window {
         self.autostart = sys::autostart();
     }
 
+    /// Страница обновления; сразу начинает проверку.
+    fn open_update(&mut self, ctx: &egui::Context) {
+        self.view = View::Update;
+        if self.update.is_none() {
+            self.update = Some(Updater::new(ctx));
+        }
+    }
+
     fn change(&mut self, f: impl FnOnce(&mut Vec<Entry>)) {
         match history::change(f) {
             Ok(v) => {
@@ -224,6 +255,16 @@ impl Window {
     fn back(&mut self) {
         self.picking = None;
         self.problem = None;
+        if self.view == View::Update {
+            // Начатую установку не прерываем.
+            if self.update.as_ref().is_some_and(Updater::installing) {
+                return;
+            }
+            self.update = None;
+            self.news = update::news();
+            self.open_settings();
+            return;
+        }
         self.view = if self.view == View::Langs { View::Settings } else { View::List };
     }
 
@@ -239,7 +280,7 @@ impl Window {
         ui.horizontal(|ui| {
             ui.set_height(44.0);
             if self.view != View::List {
-                let (tip, title) = if self.view == View::Langs { (t!("К настройкам  (Esc)", "Back to settings  (Esc)"), t!("Языки перевода", "Translation languages")) } else { (t!("К списку  (Esc)", "Back to the list  (Esc)"), t!("Настройки", "Settings")) };
+                let (tip, title) = if self.view == View::Update { (t!("К настройкам  (Esc)", "Back to settings  (Esc)"), t!("Обновление", "Update")) } else if self.view == View::Langs { (t!("К настройкам  (Esc)", "Back to settings  (Esc)"), t!("Языки перевода", "Translation languages")) } else { (t!("К списку  (Esc)", "Back to the list  (Esc)"), t!("Настройки", "Settings")) };
                 if icon_button(ui, Icon::Back, tip, true, &pal).clicked() {
                     self.back();
                 }
@@ -549,6 +590,99 @@ impl Window {
         ui.label(dim(t!("Модели перевода сделаны Mozilla для Firefox. С русского на другие языки текст идёт через английский, поэтому перевод на английский точнее остальных.", "The translation models were made by Mozilla for Firefox. Russian reaches other languages through English, so translation into English is the most accurate.")));
     }
 
+    /// Над списком и настройками: вышла новая версия.
+    fn news_bar(&mut self, ui: &mut egui::Ui) {
+        let Some(v) = self.news.clone() else { return };
+        let pal = self.pal;
+        egui::Frame::none().fill(pal.accent.gamma_multiply(0.14)).rounding(16.0).inner_margin(Margin { left: 16.0, right: 6.0, top: 4.0, bottom: 4.0 }).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.set_height(36.0);
+                ui.label(RichText::new(tf!("Вышла версия {v}", "Version {v} is out")).size(14.0).color(pal.text));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if icon_button(ui, Icon::Close, t!("Напомнить завтра", "Remind me tomorrow"), true, &pal).clicked() {
+                        update::later();
+                        self.news = None;
+                    }
+                    if chip(ui, t!("Обновить", "Update"), true, &pal) {
+                        self.open_update(&ui.ctx().clone());
+                    }
+                });
+            });
+        });
+        ui.add_space(8.0);
+    }
+
+    fn update_page(&mut self, ui: &mut egui::Ui) {
+        let pal = self.pal;
+        let Some((state, can)) = self.update.as_ref().map(|u| (u.state(), u.can)) else { return };
+        let title = |ui: &mut egui::Ui, t: &str| {
+            ui.add_space(8.0);
+            ui.label(RichText::new(t).size(17.0).color(pal.text));
+            ui.add_space(4.0);
+        };
+        let dim = |ui: &mut egui::Ui, t: &str| ui.label(RichText::new(t).size(13.5).color(pal.text_dim));
+        let page = |ui: &mut egui::Ui, on: bool, text: &str, error: &mut Option<String>| {
+            if chip(ui, text, on, &pal) {
+                *error = sys::open_dir(update::PAGE.as_ref()).err().map(|e| e.to_string());
+            }
+        };
+        match state {
+            State::Checking => {
+                title(ui, t!("Проверяю обновления", "Checking for updates"));
+                ui.spinner();
+            }
+            State::Latest => {
+                title(ui, t!("У вас последняя версия", "You have the latest version"));
+                dim(ui, &tf!("Диктовка {}", "Diktovka {}", update::NOW));
+            }
+            State::Offer(r) => {
+                title(ui, &tf!("Вышла Диктовка {}", "Diktovka {} is out", r.version));
+                let how = if can { t!("Программа закроется и сама откроется снова. Настройки, тексты и языки сохранятся.", "The app will close and open again by itself. Settings, texts and languages are kept.") } else { t!("Эту копию можно обновить только вручную.", "This copy can only be updated manually.") };
+                dim(ui, &format!("{} {how}", tf!("У вас {}.", "You have {}.", update::NOW)));
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    if can {
+                        if chip(ui, t!("Обновить", "Update"), true, &pal) && let Some(u) = &mut self.update {
+                            u.install(ui.ctx(), r.clone());
+                        }
+                    } else {
+                        page(ui, true, t!("Открыть страницу", "Open the page"), &mut self.error);
+                    }
+                    if chip(ui, t!("Напомнить завтра", "Remind me tomorrow"), false, &pal) {
+                        update::later();
+                        self.back();
+                    }
+                    if chip(ui, t!("Пропустить версию", "Skip this version"), false, &pal) {
+                        update::skip(&r.version);
+                        self.back();
+                    }
+                });
+                ui.add_space(10.0);
+                egui::Frame::none().fill(pal.surface).stroke(Stroke::new(1.0_f32, pal.stroke)).rounding(16.0).inner_margin(Margin::symmetric(16.0, 12.0)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    for (head, t) in update::plain(&r.notes) {
+                        ui.label(RichText::new(t).size(if head { 14.5 } else { 13.5 }).color(if head { pal.accent } else { pal.text }));
+                    }
+                });
+            }
+            State::Loading(p) => {
+                title(ui, if p < 1.0 { t!("Скачиваю обновление", "Downloading the update") } else { t!("Устанавливаю", "Installing") });
+                ui.add(egui::ProgressBar::new(p).show_percentage());
+                ui.add_space(10.0);
+                if p < 1.0 && chip(ui, t!("Отменить", "Cancel"), false, &pal) {
+                    self.back();
+                }
+            }
+            State::Restart => title(ui, t!("Перезапускаю Диктовку", "Restarting Diktovka")),
+            State::Failed(e) => {
+                title(ui, t!("Не получилось обновить", "The update failed"));
+                dim(ui, &e);
+                ui.add_space(10.0);
+                page(ui, true, t!("Скачать вручную", "Download manually"), &mut self.error);
+            }
+        }
+    }
+
     fn settings(&mut self, ui: &mut egui::Ui) {
         let pal = self.pal;
         let title = |ui: &mut egui::Ui, t: &str| {
@@ -652,8 +786,18 @@ impl Window {
                 Err(e) => self.error = Some(tf!("Автозапуск не изменился: {e}", "Autostart was not changed: {e}")),
             }
         }
+        ui.add_space(8.0);
+        ui::switch(ui, &mut self.set.updates, t!("Раз в день проверять обновления", "Check for updates once a day"), &pal);
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            let text = self.news.as_ref().map_or(t!("Проверить обновления", "Check for updates").to_string(), |v| tf!("Обновить до {v}", "Update to {v}"));
+            if chip(ui, &text, self.news.is_some(), &pal) {
+                self.open_update(&ui.ctx().clone());
+            }
+            ui.label(RichText::new(tf!("у вас {}", "you have {}", update::NOW)).size(13.0).color(pal.text_dim));
+        });
         ui.add_space(22.0);
-        ui.label(RichText::new(t!("Речь распознаётся на этом компьютере и никуда не отправляется.\nЗвук не сохраняется, хранятся только тексты. Интернет нужен, только чтобы скачать новый язык перевода.", "Speech is recognised on this computer and never sent anywhere.\nAudio is not stored, only the texts are. The internet is only needed to download a new translation language.")).size(13.0).color(pal.text_dim));
+        ui.label(RichText::new(t!("Речь распознаётся на этом компьютере и никуда не отправляется.\nЗвук не сохраняется, хранятся только тексты. Интернет нужен, чтобы проверять обновления и скачивать языки перевода.", "Speech is recognised on this computer and never sent anywhere.\nAudio is not stored, only the texts are. The internet is needed to check for updates and download translation languages.")).size(13.0).color(pal.text_dim));
     }
 }
 
@@ -698,6 +842,12 @@ impl eframe::App for Window {
         if self.inbox.settings.swap(false, Ordering::Relaxed) {
             self.open_settings();
         }
+        if self.inbox.update.swap(false, Ordering::Relaxed) {
+            self.open_update(ctx);
+        }
+        if self.update.as_ref().is_some_and(|u| matches!(u.state(), State::Restart)) {
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+        }
         if let Some((_, at)) = self.copied {
             if at.elapsed().as_secs_f32() > 1.5 {
                 self.copied = None;
@@ -727,11 +877,18 @@ impl eframe::App for Window {
                 ui.label(RichText::new(e).size(13.0).color(Color32::from_rgb(239, 68, 68)));
             }
             ui.add_space(4.0);
+            if matches!(self.view, View::List | View::Settings) {
+                self.news_bar(ui);
+            }
             let mut acts = vec![];
             egui::ScrollArea::vertical().auto_shrink(false).id_salt(self.view).show(ui, |ui| {
                 if self.view != View::List {
                     let before = self.set.clone();
-                    egui::Frame::none().inner_margin(Margin::symmetric(8.0, 0.0)).show(ui, |ui| if self.view == View::Langs { self.languages(ui) } else { self.settings(ui) });
+                    egui::Frame::none().inner_margin(Margin::symmetric(8.0, 0.0)).show(ui, |ui| match self.view {
+                        View::Langs => self.languages(ui),
+                        View::Update => self.update_page(ui),
+                        _ => self.settings(ui),
+                    });
                     if self.set != before {
                         self.save();
                     }

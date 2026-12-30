@@ -1040,6 +1040,7 @@ dependencies = [
  "raw-window-handle",
  "serde",
  "serde_json",
+ "sha2",
  "sys-locale",
  "tinyasr",
  "tokio",

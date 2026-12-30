@@ -5,6 +5,9 @@
 //!   diktovka --record     начать диктовку; если она уже идёт — закончить
 //!   diktovka --record-translate то же, но с переводом
 //!   diktovka --settings   окно с настройками
+//!   diktovka --new-version окно с обновлением
+//!   diktovka --update     поставить новую версию, если она вышла
+//!   diktovka --version    номер версии
 //!   diktovka --quit       закрыть фоновый режим
 //!   diktovka --file a.wav распознать файл и вывести текст (для проверок)
 
@@ -26,6 +29,7 @@ mod speech;
 mod theme;
 mod translate;
 mod ui;
+mod update;
 #[cfg(unix)]
 mod unix;
 
@@ -45,13 +49,26 @@ fn main() {
     let res = match args.first().map(String::as_str) {
         None => {
             proc::spawn("--tray");
-            list::run(false)
+            list::run(list::Start::List)
         }
         Some("--tray") => tray::run(),
         Some("--record") => panel::run(false),
         Some("--record-translate") => panel::run(true),
-        Some("--list") => list::run(false),
-        Some("--settings") => list::run(true),
+        Some("--list") => list::run(list::Start::List),
+        Some("--settings") => list::run(list::Start::Settings),
+        Some("--new-version") => list::run(list::Start::Update),
+        Some("--version") => {
+            println!("{}", update::NOW);
+            Ok(())
+        }
+        // Без окна с ошибкой: команда для терминала и проверок.
+        Some("--update") => {
+            if let Err(e) = update::console() {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+            Ok(())
+        }
         Some("--quit") => {
             tray::quit();
             Ok(())

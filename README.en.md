@@ -38,12 +38,13 @@ connection is needed. The app is written in Rust, understands Russian and Englis
 - **Offline translation.** Ctrl+Shift+~ works the same way, but pastes the translation.
 - **Recent texts** are kept in a list: from 10 to 100, each can be copied or deleted.
 - **Interface in English and Russian**, switched in Settings.
+- **Updates from the app.** Diktovka tells you about a new version and installs it when you click Update.
 - **Stays out of the way.** Only a tray icon runs in the background: about 11 MB of memory on Windows and Linux, about 65 MB on macOS.
 
 ## Dictation with translation
 
 Speak Russian, paste English. Russian to English translation is built in, and 56 more languages
-can be downloaded in Settings, 14–37 MB each. You only need the internet for the download.
+can be downloaded in Settings, 14–37 MB each. Translation itself works offline.
 
 <p align="center">
   <img src="docs/translate.webp" alt="Recording icon with an EN badge: a Russian phrase will be translated into English" width="80%">
@@ -121,7 +122,9 @@ If it does not, assign the command `~/.local/bin/diktovka --record` in the keybo
 <details>
 <summary>Does the app send anything over the network?</summary>
 
-No. It goes online in one case only: when you click the button to download another translation language.
+Not your voice, texts or any data about you. Diktovka goes online in two cases: once a day it asks GitHub for the latest
+version number, and it downloads a new version or a translation language when you click the button. You can turn off
+the daily check in Settings.
 </details>
 
 <details>

@@ -13,6 +13,8 @@ pub const STOP: &str = "Stop";
 pub const SHOW: &str = "Show";
 /// То же, но сразу с настройками.
 pub const SHOW_SETTINGS: &str = "ShowSettings";
+/// То же, но сразу с обновлением.
+pub const SHOW_UPDATE: &str = "ShowUpdate";
 /// Список текстов изменился.
 pub const CHANGED: &str = "Changed";
 /// В настройках выбирают новое сочетание: горячие клавиши временно не срабатывают.

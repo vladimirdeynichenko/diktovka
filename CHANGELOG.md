@@ -3,6 +3,23 @@
 Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версии — [SemVer](https://semver.org/lang/ru/).
 Раздел версии целиком становится описанием релиза.
 
+## [Не выпущено]
+
+### Новое
+- Обновление из программы. Раз в день Диктовка узнаёт, нет ли новой версии, и сообщает о ней у часов, в списке текстов и в настройках. По кнопке «Обновить» она скачает файл, сверит контрольную сумму, установится и запустится снова. Настройки, тексты и языки перевода сохранятся. О версии можно напомнить завтра или пропустить её.
+- В настройках — «Проверить обновления» и переключатель ежедневной проверки.
+
+Эту версию нужно поставить вручную, следующие Диктовка установит сама.
+
+### Важно знать
+- macOS после обновления может снова попросить доступ к микрофону и «Универсальный доступ»: программа не подписана сертификатом Apple.
+
+### In English
+- Updates from the app. Once a day Diktovka checks for a new version and tells you about it. Click Update and it downloads the file, verifies the checksum, installs it and starts again. Your settings, texts and languages are kept. You can also be reminded tomorrow or skip a version.
+- Settings now have a Check for updates button and a switch for the daily check.
+- Install this version by hand; Diktovka will install the next ones itself.
+- After an update macOS may ask for the Microphone and Accessibility permissions again, because the app is not signed with an Apple certificate.
+
 ## [0.4.0] — 2026-12-28
 
 ### Новое

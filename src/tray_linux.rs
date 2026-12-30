@@ -16,7 +16,7 @@ use x11rb::protocol::xproto::{ConnectionExt as _, GrabMode, ModMask};
 
 use crate::proc::{PICKING, QUIT, RELOAD, press, release, spawn, talk};
 use crate::settings::{Hotkey, Settings};
-use crate::{sys, translate};
+use crate::{sys, translate, update};
 
 pub fn quit() {
     sys::signal(QUIT);
@@ -33,6 +33,8 @@ enum Cmd {
     Release,
     Quit,
     Reload,
+    /// Вышла новая версия.
+    News(String),
 }
 
 struct Tray {
@@ -65,7 +67,7 @@ impl ksni::Tray for Tray {
         use ksni::MenuItem::Separator;
         let item = |label: String, f: fn(&Tray)| ksni::menu::StandardItem { label, activate: Box::new(move |t: &mut Tray, _| f(t)), ..Default::default() }.into();
         let s = &self.set;
-        vec![
+        let mut list = vec![
             item(tf!("Диктовать или закончить   {}", "Start or stop dictation   {}", s.hotkey.shown()), |t| drop(t.tx.send(Cmd::Talk(false)))),
             item(tf!("С переводом: {}   {}", "With translation: {}   {}", translate::name_inside(&s.target), s.hotkey_tr.shown()), |t| drop(t.tx.send(Cmd::Talk(true)))),
             item(t!("Последние тексты", "Recent texts").into(), |_| spawn("--list")),
@@ -73,7 +75,11 @@ impl ksni::Tray for Tray {
             item(t!("Настройки…", "Settings…").into(), |_| spawn("--settings")),
             Separator,
             item(t!("Выход", "Quit").into(), |t| drop(t.tx.send(Cmd::Quit))),
-        ]
+        ];
+        if let Some(v) = update::news() {
+            list.insert(list.len() - 3, item(tf!("Обновить до {v}…", "Update to {v}…"), |_| spawn("--new-version")));
+        }
+        list
     }
 }
 
@@ -90,7 +96,7 @@ pub fn run() -> Result<(), String> {
     if let Err(e) = &tray {
         eprintln!("Нет значка в трее: {e}");
     }
-    let t = tx.clone();
+    let (t, news) = (tx.clone(), tx.clone());
     std::thread::spawn(move || {
         let got = sys::wait_any(&[&quit, &reload]);
         let _ = t.send(if got == 1 { Cmd::Reload } else { Cmd::Quit });
@@ -103,6 +109,8 @@ pub fn run() -> Result<(), String> {
             sys::notify(&e);
         }
     });
+    let t = news;
+    update::watch(move |v| drop(t.send(Cmd::News(v.into()))));
     for c in rx {
         match c {
             Cmd::Talk(_) | Cmd::Press(_) if sys::exists(PICKING) => {}
@@ -112,6 +120,12 @@ pub fn run() -> Result<(), String> {
             Cmd::Press(tr) => press(tr),
             Cmd::Release => release(),
             Cmd::Quit => break,
+            Cmd::News(v) => {
+                if let Ok(t) = &tray {
+                    t.update(|_| {}); // перечитать меню
+                }
+                sys::notify(&update::notice(&v));
+            }
             Cmd::Reload => {
                 if let Ok(exe) = std::env::current_exe() {
                     // Новый образ вместо этого процесса: клавиши и значок освобождаются сами.

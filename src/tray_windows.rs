@@ -8,23 +8,25 @@ use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT};
-use windows::Win32::UI::Shell::{NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW, Shell_NotifyIconW};
+use windows::Win32::UI::Shell::{NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIN_BALLOONUSERCLICK, NOTIFYICONDATAW, Shell_NotifyIconW};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{HSTRING, PCWSTR, w};
 
 use crate::settings::Settings;
 use crate::proc::{self, press, release, spawn, talk};
-use crate::{sys, translate};
+use crate::{sys, translate, update};
 
 const WM_TRAY: u32 = WM_APP + 1;
 const WM_TALK: u32 = WM_APP + 2;
 const WM_RELOAD: u32 = WM_APP + 3;
 const WM_RELEASE: u32 = WM_APP + 4;
+const WM_NEWS: u32 = WM_APP + 5;
 const ID_TALK: usize = 1;
 const ID_TRANSLATE: usize = 5;
 const ID_LIST: usize = 2;
 const ID_SETTINGS: usize = 3;
 const ID_EXIT: usize = 4;
+const ID_UPDATE: usize = 6;
 
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
@@ -78,6 +80,22 @@ fn icon_data(hwnd: HWND) -> NOTIFYICONDATAW {
     nid
 }
 
+/// Уведомление о новой версии; щелчок по нему открывает обновление.
+fn tell(hwnd: HWND) {
+    let Some(v) = update::news() else { return };
+    let mut nid = icon_data(hwnd);
+    nid.uFlags |= NIF_INFO;
+    let put = |to: &mut [u16], text: &str| {
+        let text: Vec<u16> = text.encode_utf16().take(to.len() - 1).collect();
+        to[..text.len()].copy_from_slice(&text);
+    };
+    put(&mut nid.szInfoTitle, &tf!("Вышла Диктовка {v}", "Diktovka {v} is out"));
+    put(&mut nid.szInfo, t!("Нажмите, чтобы посмотреть, что нового, и обновить", "Click to see what is new and update"));
+    unsafe {
+        let _ = Shell_NotifyIconW(NIM_MODIFY, &nid);
+    }
+}
+
 /// Наше ли сочетание; `Some(true)` — диктовка с переводом.
 fn ours(vk: u32) -> Option<bool> {
     let (key, key_tr) = (KEY.load(Ordering::Relaxed), KEY_TR.load(Ordering::Relaxed));
@@ -128,6 +146,9 @@ unsafe fn show_menu(hwnd: HWND) {
         }
         let _ = AppendMenuW(menu, MF_STRING, ID_LIST, &HSTRING::from(t!("Последние тексты", "Recent texts")));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
+        if let Some(v) = update::news() {
+            let _ = AppendMenuW(menu, MF_STRING, ID_UPDATE, &HSTRING::from(tf!("Обновить до {v}…", "Update to {v}…")));
+        }
         let _ = AppendMenuW(menu, MF_STRING, ID_SETTINGS, &HSTRING::from(t!("Настройки…", "Settings…")));
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
         let _ = AppendMenuW(menu, MF_STRING, ID_EXIT, &HSTRING::from(t!("Выход", "Quit")));
@@ -149,8 +170,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 load_keys();
                 let _ = Shell_NotifyIconW(NIM_MODIFY, &icon_data(hwnd));
             }
+            WM_NEWS => tell(hwnd),
             WM_TRAY => match (lp.0 & 0xffff) as u32 {
                 WM_LBUTTONUP => spawn("--list"),
+                NIN_BALLOONUSERCLICK => spawn("--new-version"),
                 WM_RBUTTONUP | WM_CONTEXTMENU => show_menu(hwnd),
                 _ => {}
             },
@@ -160,6 +183,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 }
                 ID_LIST => spawn("--list"),
                 ID_SETTINGS => spawn("--settings"),
+                ID_UPDATE => spawn("--new-version"),
                 ID_EXIT => {
                     let _ = DestroyWindow(hwnd);
                 }
@@ -197,6 +221,9 @@ pub fn run() -> Result<(), String> {
             WINDOW.store(hwnd.0 as isize, Ordering::Relaxed);
             load_keys();
             let _ = Shell_NotifyIconW(NIM_ADD, &icon_data(hwnd));
+            update::watch(|_| {
+                let _ = post(WM_NEWS);
+            });
             let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_hook), hinst, 0)?;
             let mut msg = MSG::default();
             while GetMessageW(&mut msg, None, 0, 0).as_bool() {

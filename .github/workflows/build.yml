@@ -42,6 +42,8 @@ jobs:
       - run: DIKTOVKA_CONFIG_DIR=$RUNNER_TEMP/languages cargo test --release -- --ignored
         shell: bash
         env: { DIKTOVKA_PASTE_TEST: 1 }
+      - run: python scripts/check-update.py dist/*.zip
+        shell: bash
       - uses: actions/upload-artifact@v7
         with: { name: windows, path: dist/*.zip, compression-level: 0 }
 
@@ -60,6 +62,7 @@ jobs:
       - run: DIKTOVKA_CONFIG_DIR=$RUNNER_TEMP/languages cargo test --release -- --ignored
       - run: DIKTOVKA_PASTE_TEST=1 xvfb-run cargo test --release -- --ignored paste
       - run: X=$PWD/target/release/diktovka bash test/linux.sh
+      - run: python3 scripts/check-update.py dist/*.tar.gz
       - uses: actions/upload-artifact@v7
         with: { name: linux, path: dist/*.tar.gz, compression-level: 0 }
 
@@ -85,6 +88,9 @@ jobs:
         run: bash test/macos.sh "dist/$DIR/Diktovka.app" frames
         timeout-minutes: 6
       - if: always() && matrix.kind == 'intel'
+        run: python3 scripts/check-update.py dist/*.dmg "dist/$DIR/Diktovka.app"
+        timeout-minutes: 5
+      - if: always() && matrix.kind == 'intel'
         run: MACOSX_DEPLOYMENT_TARGET=11.0 cargo test --release --target x86_64-apple-darwin
       - if: always() && matrix.kind == 'intel'
         run: DIKTOVKA_CONFIG_DIR=$RUNNER_TEMP/languages MACOSX_DEPLOYMENT_TARGET=11.0 cargo test --release --target x86_64-apple-darwin -- --ignored
@@ -106,6 +112,9 @@ jobs:
       - run: hdiutil attach -nobrowse -mountpoint /tmp/dmg dmg/*.dmg && cp -R /tmp/dmg/Diktovka.app . && hdiutil detach /tmp/dmg
       - run: bash test/macos.sh Diktovka.app frames
         timeout-minutes: 6
+      - if: always()
+        run: python3 scripts/check-update.py dmg/*.dmg Diktovka.app
+        timeout-minutes: 5
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: frames-apple, path: frames, if-no-files-found: ignore }
