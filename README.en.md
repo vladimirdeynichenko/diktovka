@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.4.0-14b8a6" alt="Version 0.4.0">
+  <img src="https://img.shields.io/badge/version-0.5.0-14b8a6" alt="Version 0.5.0">
   <img src="https://img.shields.io/badge/Windows%20%C2%B7%20macOS%20%C2%B7%20Linux-555?logo=rust&logoColor=white" alt="Windows · macOS · Linux">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-2ea44f" alt="License GPL-3.0"></a>
 </p>
