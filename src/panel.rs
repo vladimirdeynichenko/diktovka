@@ -153,7 +153,7 @@ pub fn run(translate: bool) -> Result<(), String> {
 }
 
 fn work(st: &State, rx: Receiver<Sound>, rate: u32, set: &Settings, target: Option<String>, cancel: &AtomicBool, finish: &AtomicBool) -> Result<Phase, String> {
-    let models = speech::load()?;
+    let models = speech::load(&set.lang)?;
     let mut live = speech::Live::new(&models, &set.lang)?;
     let mut rs = Resampler::new(rate);
     let mut pcm: Vec<f32> = Vec::new();

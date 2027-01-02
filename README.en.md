@@ -35,6 +35,8 @@ connection is needed. The app is written in Rust, understands Russian and Englis
 - **Record while the key is held.** Works like a walkie-talkie: hold to speak, release to get the text. Turn this on in Settings.
 - **A live recording icon.** The circle fills with red as your voice gets louder, so you can tell that the microphone hears you.
 - **Punctuation and capital letters** are added for you.
+- **Accurate English.** You can download a separate model for English speech (35 MB). By the tinyasr authors' measurements it
+  makes about a quarter fewer mistakes. The button appears in Settings when the speech language is English.
 - **Offline translation.** Ctrl+Shift+~ works the same way, but pastes the translation.
 - **Recent texts** are kept in a list: from 10 to 100, each can be copied or deleted.
 - **Interface in English and Russian**, switched in Settings.
@@ -123,7 +125,7 @@ If it does not, assign the command `~/.local/bin/diktovka --record` in the keybo
 <summary>Does the app send anything over the network?</summary>
 
 Not your voice, texts or any data about you. Diktovka goes online in two cases: once a day it asks GitHub for the latest
-version number, and it downloads a new version or a translation language when you click the button. You can turn off
+version number, and it downloads a new version, a translation language or the English model when you click the button. You can turn off
 the daily check in Settings.
 </details>
 
@@ -171,7 +173,7 @@ The Windows archive is built by `scripts\windows\package.ps1`. Packaging also ne
 
 ## Built with
 
-- Speech recognition: [tinyasr](https://github.com/dkaraush/tinyasr), GPL-3.0.
+- Speech recognition: [tinyasr](https://github.com/dkaraush/tinyasr), Apache-2.0.
 - Translation: [fxtranslate](https://crates.io/crates/fxtranslate), MPL-2.0, and Mozilla's models from Firefox Translations ([download mirror](https://github.com/vladimirdeynichenko/diktovka-models)).
 - Pause detection: [Silero VAD](https://github.com/snakers4/silero-vad), MIT.
 - Interface: [egui](https://github.com/emilk/egui).

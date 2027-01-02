@@ -112,7 +112,7 @@ fn system(name: &str) -> PathBuf {
     }
 }
 
-fn fetch(url: &str, dir: &Path, name: &str, seconds: u32, stop: &AtomicBool, got: &dyn Fn(u64)) -> Result<(), String> {
+pub fn fetch(url: &str, dir: &Path, name: &str, seconds: u32, stop: &AtomicBool, got: &dyn Fn(u64)) -> Result<(), String> {
     let mut c = command(system("curl.exe"));
     c.args(["-fsSL", "-A", "diktovka", "--connect-timeout", "15", "--max-time", &seconds.to_string()]);
     if url.starts_with("https:") {
@@ -153,7 +153,7 @@ fn fetch(url: &str, dir: &Path, name: &str, seconds: u32, stop: &AtomicBool, got
 }
 
 /// Новая папка во временных файлах, доступная только этому пользователю.
-fn temp_dir() -> Result<PathBuf, String> {
+pub fn temp_dir() -> Result<PathBuf, String> {
     let t = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
     let dir = std::env::temp_dir().join(format!("{TEMP}{}-{t}", std::process::id()));
     #[allow(unused_mut)]
@@ -174,7 +174,7 @@ fn clean() {
     }
 }
 
-fn sha256(p: &Path) -> std::io::Result<String> {
+pub fn sha256(p: &Path) -> std::io::Result<String> {
     use sha2::Digest;
     let mut h = sha2::Sha256::new();
     std::io::copy(&mut std::fs::File::open(p)?, &mut h)?;

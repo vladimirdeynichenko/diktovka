@@ -5,6 +5,8 @@ use std::time::Instant;
 
 use tinyasr::{DEFAULT_BEAM, Event, Models, Options, Session, Transcription, Word};
 
+use crate::{english, translate};
+
 const MODEL: &str = "en-ru-uk.tzf";
 
 /// Папка models рядом с программой или выше по дереву (сборка из исходников).
@@ -17,9 +19,12 @@ pub fn models_dir() -> Result<PathBuf, String> {
         .ok_or_else(|| t!("Не найдена модель распознавания. Переустановите программу", "The speech model is missing. Reinstall the program").into())
 }
 
-pub fn load() -> Result<Models, String> {
+/// Для английского берём скачанную точную модель; не читается — работаем на встроенной.
+pub fn load(lang: &str) -> Result<Models, String> {
     let dir = models_dir()?;
-    let mut m = Models::load_file(dir.join(MODEL), dir.join("silero_vad.onnx")).map_err(|e| tf!("Модель не загрузилась: {e}", "The model did not load: {e}"))?;
+    let open = |p: PathBuf| Models::load_file(p, dir.join("silero_vad.onnx"));
+    let own = english::model().filter(|_| lang == translate::EN).and_then(|p| open(p).map_err(|e| eprintln!("en.tzf: {e}")).ok());
+    let mut m = own.map_or_else(|| open(dir.join(MODEL)), Ok).map_err(|e| tf!("Модель не загрузилась: {e}", "The model did not load: {e}"))?;
     // Без деления на абзацы работать можно.
     let _ = m.set_para_file(Some(&dir.join("tinypar.tpar")));
     let cores = std::thread::available_parallelism().map_or(1, |n| n.get());

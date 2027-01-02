@@ -1028,6 +1028,7 @@ dependencies = [
  "cpal",
  "eframe",
  "embed-resource",
+ "flate2",
  "futures-util",
  "fxtranslate",
  "global-hotkey",
@@ -4191,7 +4192,7 @@ dependencies = [
 
 [[package]]
 name = "tinyasr"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "tinyjson"

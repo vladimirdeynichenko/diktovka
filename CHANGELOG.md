@@ -3,6 +3,18 @@
 Формат — [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/), версии — [SemVer](https://semver.org/lang/ru/).
 Раздел версии целиком становится описанием релиза.
 
+## [Не выпущено]
+
+### Новое
+- Точная модель для английской речи. Выберите в настройках язык речи English и нажмите «Скачать точную модель» (35 МБ). По замерам авторов tinyasr, ошибок примерно на четверть меньше. Без неё английский распознаётся как раньше, удалить модель можно там же.
+
+### Изменения
+- Распознавание обновлено до tinyasr 0.2.0. В нём исправлены пропуски слов после паузы и лишние точки посреди предложения. Русская модель прежняя.
+
+### In English
+- An accurate model for English speech. Set the speech language to English in Settings and click Download the accurate model (35 MB). By the tinyasr authors' measurements it makes about a quarter fewer mistakes. Without it English works as before, and you can delete the model in the same place.
+- Speech recognition updated to tinyasr 0.2.0, which fixes words lost after a pause and extra full stops in the middle of a sentence. The Russian model is unchanged.
+
 ## [0.5.0] — 2026-12-30
 
 ### Новое

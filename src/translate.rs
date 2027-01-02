@@ -104,6 +104,26 @@ pub struct Job {
 }
 
 impl Job {
+    /// Запустить `work` в отдельном потоке; `wake` вызывается по окончании.
+    pub fn start(code: &str, total: u64, work: fn(&Job) -> Result<(), String>, wake: impl FnOnce() + Send + 'static) -> Arc<Job> {
+        let job = Arc::new(Job { code: code.into(), total, done: AtomicU64::new(0), cancel: AtomicBool::new(false), end: Mutex::new(None) });
+        let j = job.clone();
+        std::thread::spawn(move || {
+            let r = catch_unwind(AssertUnwindSafe(|| work(&j))).unwrap_or_else(|_| Err(t!("внутренняя ошибка", "internal error").into()));
+            *j.end.lock().unwrap() = Some(r);
+            wake();
+        });
+        job
+    }
+
+    pub fn set_done(&self, n: u64) {
+        self.done.store(n, Ordering::Relaxed);
+    }
+
+    pub fn stop(&self) -> &AtomicBool {
+        &self.cancel
+    }
+
     pub fn part(&self) -> f32 {
         (self.done.load(Ordering::Relaxed) as f32 / self.total.max(1) as f32).min(1.0)
     }
@@ -175,14 +195,7 @@ impl Fetch for Net<'_> {
 /// Скачать язык в отдельном потоке; `wake` вызывается по окончании.
 pub fn download(code: &str, wake: impl FnOnce() + Send + 'static) -> Arc<Job> {
     let total = CATALOG.iter().find(|l| l.0 == code).map_or(0, |l| l.3);
-    let job = Arc::new(Job { code: code.into(), total, done: AtomicU64::new(0), cancel: AtomicBool::new(false), end: Mutex::new(None) });
-    let j = job.clone();
-    std::thread::spawn(move || {
-        let r = catch_unwind(AssertUnwindSafe(|| fetch(&j))).unwrap_or_else(|_| Err(t!("внутренняя ошибка", "internal error").into()));
-        *j.end.lock().unwrap() = Some(r);
-        wake();
-    });
-    job
+    Job::start(code, total, fetch, wake)
 }
 
 fn fetch(job: &Job) -> Result<(), String> {

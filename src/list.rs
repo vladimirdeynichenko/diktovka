@@ -15,7 +15,7 @@ use crate::theme::{self, Palette};
 use crate::ui::{self, Icon, chip, icon_button, icon_primary};
 use crate::langs::CATALOG;
 use crate::update::{State, Updater};
-use crate::{i18n, mic, proc, speech, sys, translate, tray, update};
+use crate::{english, i18n, mic, proc, speech, sys, translate, tray, update};
 
 /// Имя программы для Linux: по нему окружение находит значок и ярлык.
 const APP_ID: &str = "io.github.vladimirdeynichenko.Diktovka";
@@ -109,6 +109,9 @@ pub fn run(start: Start) -> Result<(), String> {
                 langs: vec![],
                 filter: String::new(),
                 job: None,
+                voice: None,
+                voice_have: english::model().is_some(),
+                voice_error: None,
                 lang_error: None,
                 update: None,
                 news: update::news(),
@@ -150,6 +153,10 @@ struct Window {
     langs: Vec<String>,
     filter: String,
     job: Option<Arc<translate::Job>>,
+    /// Точная модель английской речи: скачивание, на месте ли, ошибка.
+    voice: Option<Arc<translate::Job>>,
+    voice_have: bool,
+    voice_error: Option<String>,
     lang_error: Option<String>,
     update: Option<Updater>,
     /// Вышедшая версия, о которой ещё не просили молчать.
@@ -205,6 +212,28 @@ fn when(id: i64) -> String {
         0 => t.format(t!("Сегодня, %H:%M", "Today, %H:%M")).to_string(),
         1 => t.format(t!("Вчера, %H:%M", "Yesterday, %H:%M")).to_string(),
         _ => t.format(t!("%d.%m.%Y, %H:%M", "%b %-d, %Y, %H:%M")).to_string(),
+    }
+}
+
+/// Ход скачивания и кнопка отмены; порядок — по раскладке строки.
+fn job_bar(ui: &mut egui::Ui, j: &translate::Job, pal: &Palette) {
+    let stop = |ui: &mut egui::Ui| {
+        if icon_button(ui, Icon::Close, t!("Отменить", "Cancel"), !j.cancelled(), pal).clicked() {
+            j.cancel();
+        }
+    };
+    let right = ui.layout().prefer_right_to_left();
+    if right {
+        stop(ui);
+    }
+    let (bar, _) = ui.allocate_exact_size(vec2(120.0, 6.0), Sense::hover());
+    ui.painter().rect_filled(bar, 3.0, pal.stroke);
+    let mut full = bar;
+    full.set_width(bar.width() * j.part());
+    ui.painter().rect_filled(full, 3.0, pal.accent);
+    ui.label(RichText::new(format!("{} %", (j.part() * 100.0) as u32)).size(13.0).color(pal.text_dim));
+    if !right {
+        stop(ui);
     }
 }
 
@@ -488,6 +517,42 @@ impl Window {
         }
     }
 
+    /// Под выбором языка речи: точная модель английского.
+    fn english(&mut self, ui: &mut egui::Ui) {
+        let pal = self.pal;
+        let dim = |t: &str| RichText::new(t).size(13.0).color(pal.text_dim);
+        if let Some(end) = self.voice.as_ref().and_then(|j| j.take_end()) {
+            self.voice = None;
+            self.voice_have = english::model().is_some();
+            self.voice_error = end.err();
+        }
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            ui.set_height(34.0);
+            if let Some(j) = &self.voice {
+                ui.ctx().request_repaint_after(Duration::from_millis(100));
+                ui.label(dim(t!("Скачивается точная модель", "Downloading the accurate model")));
+                job_bar(ui, j, &pal);
+            } else if self.voice_have {
+                ui.label(dim(t!("Точная модель английского установлена", "The accurate English model is installed")));
+                if icon_button(ui, Icon::Delete, t!("Удалить с компьютера", "Delete from this computer"), true, &pal).clicked() {
+                    self.voice_error = english::remove().err();
+                    self.voice_have = english::model().is_some();
+                }
+            } else {
+                if chip(ui, t!("Скачать точную модель", "Download the accurate model"), false, &pal) {
+                    self.voice_error = None;
+                    let ctx = ui.ctx().clone();
+                    self.voice = Some(english::download(move || ctx.request_repaint()));
+                }
+                ui.label(dim(&tf!("{} МБ, меньше ошибок", "{} MB, fewer mistakes", (english::SIZE + 500_000) / 1_000_000)));
+            }
+        });
+        if let Some(e) = &self.voice_error {
+            ui.label(RichText::new(tf!("Точная модель: {e}", "Accurate model: {e}")).size(13.0).color(AMBER));
+        }
+    }
+
     fn languages(&mut self, ui: &mut egui::Ui) {
         let pal = self.pal;
         let dim = |t: &str| RichText::new(t).size(13.0).color(pal.text_dim);
@@ -543,15 +608,7 @@ impl Window {
             row.push_id(&code, |ui| {
                 let job = self.job.clone().filter(|j| j.code == code);
                 if let Some(j) = job {
-                    if icon_button(ui, Icon::Close, t!("Отменить", "Cancel"), !j.cancelled(), &pal).clicked() {
-                        j.cancel();
-                    }
-                    let (bar, _) = ui.allocate_exact_size(vec2(120.0, 6.0), Sense::hover());
-                    ui.painter().rect_filled(bar, 3.0, pal.stroke);
-                    let mut full = bar;
-                    full.set_width(bar.width() * j.part());
-                    ui.painter().rect_filled(full, 3.0, pal.accent);
-                    ui.label(dim(&format!("{} %", (j.part() * 100.0) as u32)));
+                    job_bar(ui, &j, &pal);
                 } else if have {
                     if code != translate::EN {
                         if icon_button(ui, Icon::Delete, t!("Удалить с компьютера", "Delete from this computer"), true, &pal).clicked() {
@@ -718,6 +775,9 @@ impl Window {
                 }
             }
         });
+        if self.set.lang == translate::EN || self.voice.is_some() {
+            self.english(ui);
+        }
 
         title(ui, t!("Диктовка с переводом", "Dictation with translation"));
         self.hotkey(ui, true);
@@ -797,7 +857,7 @@ impl Window {
             ui.label(RichText::new(tf!("у вас {}", "you have {}", update::NOW)).size(13.0).color(pal.text_dim));
         });
         ui.add_space(22.0);
-        ui.label(RichText::new(t!("Речь распознаётся на этом компьютере и никуда не отправляется.\nЗвук не сохраняется, хранятся только тексты. Интернет нужен, чтобы проверять обновления и скачивать языки перевода.", "Speech is recognised on this computer and never sent anywhere.\nAudio is not stored, only the texts are. The internet is needed to check for updates and download translation languages.")).size(13.0).color(pal.text_dim));
+        ui.label(RichText::new(t!("Речь распознаётся на этом компьютере и никуда не отправляется.\nЗвук не сохраняется, хранятся только тексты. Интернет нужен, чтобы проверять обновления и скачивать языки перевода и точную модель английского.", "Speech is recognised on this computer and never sent anywhere.\nAudio is not stored, only the texts are. The internet is needed to check for updates and download translation languages and the accurate English model.")).size(13.0).color(pal.text_dim));
     }
 }
 

@@ -18,6 +18,7 @@ mod i18n;
 mod capture;
 mod history;
 mod icon_pixels;
+mod english;
 mod langs;
 mod list;
 mod mic;
@@ -117,5 +118,6 @@ fn file(path: &str) -> Result<String, String> {
     let mut rs = resample::Resampler::new(rate);
     let mut x = rs.push(&pcm);
     x.extend(rs.finish());
-    speech::transcribe(&speech::load()?, &settings::Settings::load().lang, &x)
+    let lang = settings::Settings::load().lang;
+    speech::transcribe(&speech::load(&lang)?, &lang, &x)
 }
